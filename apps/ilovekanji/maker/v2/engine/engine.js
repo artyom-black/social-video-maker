@@ -1,0 +1,465 @@
+// I Love Kanji video engine v2 – light theme, timeline driven by the voice C narration,
+// cuts snapped to the music's half-beats. window.DATA describes one video; seek(t) draws frame t.
+const D = window.DATA, B = D.B, HB = B / 2, at = b => b * B;
+const Q = x => Math.ceil(x / HB - 1e-6) * HB;                 // round a duration up to a half-beat
+const VO = id => (D.vo && D.vo[id]) || 1.2;
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const P = (t, a, b) => clamp((t - a) / (b - a));
+const eo = x => 1 - Math.pow(1 - x, 4);
+const ex = x => x >= 1 ? 1 : 1 - Math.pow(2, -10 * x);
+const eio = x => x < .5 ? 8 * x ** 4 : 1 - Math.pow(-2 * x + 2, 4) / 2;
+const back = (x, c = 1.7) => 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2);
+const spring = x => x <= 0 ? 0 : 1 - Math.exp(-7 * x) * Math.cos(11 * x);   // overshoot + settle
+const lerp = (a, b, k) => a + (b - a) * k;
+const $ = id => document.getElementById(id);
+const CAM = $('cam');
+const INK = '#121214', RED = '#e8202a', PAPER = '#ffffff';
+const BGC = '#A0B4C8';   // dusty blue background (owner's choice 2026-11-09): TikTok's white buttons + caption stay visible; cards and pills stay white
+let RS = 777; const rnd = () => (RS = (RS * 16807) % 2147483647) / 2147483647;
+
+// ---------------------------------------------------------------- timeline + sound events
+const ITEMS = [], EV = [], HITS = [], WHIPS = [], ZOOMS = [];
+const ev = (t, type, x = {}) => EV.push({ t: +t.toFixed(3), type, ...x });
+const hit = (t, str = 1, y = 860) => { HITS.push({ t, str, y }); ev(t, 'hit', { str }); };
+const whip = (t, dir = 1) => { WHIPS.push({ t, dir }); ev(t - 0.1, 'whoosh', { dir }); };
+const zoomCut = t => { ZOOMS.push(t); ev(t - 0.13, 'swish'); };
+const say = (t, id) => { ev(t, 'voice', { id }); return t + VO(id); };
+const add = f => ITEMS.push(f);
+
+function mk(html, cls = '', parent = CAM, style = '') {
+  const e = document.createElement('div'); e.className = 'it ' + cls; e.innerHTML = html;
+  if (style) e.style.cssText += style; parent.appendChild(e); return e;
+}
+function T(e, { x = 0, y = 0, s = 1, r = 0, o = 1, blur = 0, rx = 0, ry = 0, z } = {}) {
+  if (z === undefined) z = +(e.dataset.z || 0);
+  if (o <= 0.002) { e.style.visibility = 'hidden'; return; }
+  e.style.visibility = 'visible';
+  e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) perspective(1600px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotate(${r.toFixed(2)}deg) scale(${s.toFixed(4)})`;
+  e.style.opacity = o.toFixed(3);
+  e.style.filter = blur > 0.3 ? `blur(${blur.toFixed(1)}px)` : 'none';
+}
+
+// ---------------------------------------------------------------- real app footage (maker/v2/app_rec)
+// D.clips[name] = {dir, n, fps, dur, moments, wav}: frames of a real recording of the app (540x960 jpg).
+// appPhone() shows one in a phone frame, appScreen() full-bleed; the clip's own sounds are mixed in ('clip' event).
+const CLIPIMG = {};
+Object.entries(D.clips || {}).forEach(([name, c]) => { CLIPIMG[name] = Array.from({ length: c.n }, (_, i) => { const im = new Image(); im.src = 'file://' + c.dir + '/' + String(i + 1).padStart(4, '0') + '.jpg'; return im; }); });
+const clipMoment = (name, m, fallback = 0) => { const c = (D.clips || {})[name]; return c && c.moments && c.moments[m] !== undefined ? c.moments[m] : fallback; };
+const clipDur = name => ((D.clips || {})[name] || {}).dur || 0;
+function drawClip(cv, name, ct) {
+  const ims = CLIPIMG[name]; if (!ims || !ims.length) return;
+  const i = clamp(Math.floor(ct * D.clips[name].fps), 0, ims.length - 1);
+  if (cv._i === i) return; cv._i = i;
+  if (ims[i].complete && ims[i].naturalWidth) cv.getContext('2d').drawImage(ims[i], 0, 0, cv.width, cv.height);
+}
+// A phone playing clip `name` from t0 to t1. Clip time = from + (t - t0) * rate (it holds its last frame at the end).
+// place(t) -> T() options (default: centred, upper middle). Returns {e, at(moment) -> video time of a clip moment}.
+// clipAt(t) -> clip time overrides from/rate (e.g. fast-forward between voice lines); add the clip sound yourself then.
+function appPhone(name, t0, t1, { from = 0, rate = 1, sound = true, gain = .9, place, clipAt } = {}) {
+  const e = mk('', 'phone', CAM, 'width:540px;height:960px'); e.dataset.z = 50;
+  const cv = document.createElement('canvas'); cv.width = 810; cv.height = 1440; cv.style.cssText = 'width:540px;height:960px;display:block'; e.appendChild(cv);
+  if (sound && !clipAt && Math.abs(rate - 1) < .01) ev(t0, 'clip', { name, from, gain });
+  add(t => { if (t < t0 - .6 || t > t1 + .6) return T(e, { o: 0 }); drawClip(cv, name, clipAt ? clipAt(t) : from + Math.max(0, t - t0) * rate);
+    T(e, place ? place(t) : { x: 259, y: 440, o: 1 }); });
+  return { e, at: m => t0 + (clipMoment(name, m) - from) / rate };
+}
+// The clip full-screen (no phone), e.g. for a "screen recording" look. Same timing rules as appPhone.
+// The clip as a big bare screen (no phone frame): 1080x1920 element, scale it with place() – about real phone size for
+// the viewer. rounded = soft corners + shadow (looks like a screen recording laid on the video). clipAt as in appPhone.
+function appScreen(name, t0, t1, { from = 0, rate = 1, sound = true, gain = .9, place, clipAt, rounded = true } = {}) {
+  const e = mk('', 'phone', CAM, `width:1080px;height:1920px;border:0;${rounded ? 'border-radius:64px;box-shadow:0 40px 90px rgba(20,30,60,.30),0 0 0 3px rgba(20,20,30,.10)' : 'border-radius:0;box-shadow:none'}`); e.dataset.z = 40;
+  const cv = document.createElement('canvas'); cv.width = 810; cv.height = 1440; cv.style.cssText = 'width:1080px;height:1920px;display:block'; e.appendChild(cv);
+  if (sound && !clipAt && Math.abs(rate - 1) < .01) ev(t0, 'clip', { name, from, gain });
+  add(t => { if (t < t0 - .6 || t > t1 + .6) return T(e, { o: 0 }); drawClip(cv, name, clipAt ? clipAt(t) : from + Math.max(0, t - t0) * rate);
+    T(e, place ? place(t) : { x: 0, y: 0, o: 1 }); });
+  return { e, at: m => t0 + (clipMoment(name, m) - from) / rate };
+}
+
+class Slam {
+  constructor(html, { y = 900, size = 220, maxW = 640, color = INK, jp = false, weight = 900, ls, parent = CAM, shadow = true } = {}) {
+    this.e = mk(`<span class="in">${html}</span>`, 'slam', parent); this.e.dataset.z = 160;
+    const st = this.e.style; st.fontSize = size + 'px'; st.color = color; st.fontWeight = weight;
+    if (ls) st.letterSpacing = ls;
+    if (jp) this.e.classList.add('jp');
+    if (shadow) st.textShadow = 'none';
+    this.y = y; this.size = size; this.maxW = maxW;
+  }
+  fit() { const w = this.e.firstChild.offsetWidth; if (w > this.maxW) { this.size *= this.maxW / w; this.e.style.fontSize = this.size + 'px'; } this.h = this.e.offsetHeight; return this; }
+  update(t, t0, t1, { out = 'zoom', inn = 'slam', dy = 0, tilt = 0, pulse = 0 } = {}) {
+    if (this.h === undefined) this.fit();
+    if (t0 < 0.15) t0 = 0;                       // a hook that starts the video is already there on frame 0
+    if (t < t0 || t > t1 + 0.2) { T(this.e, { o: 0 }); return; }
+    const k = t0 === 0 ? 1 : ex(P(t, t0, t0 + 0.22));   // visible on frame 0: the thumb decides in half a second
+    let s = inn === 'slam' ? lerp(1.25, 1, k) : inn === 'pop' ? spring(P(t, t0, t0 + .6)) : 1, o = clamp(k * 1.8), blur = (1 - k) * 8, y = this.y - this.h / 2 + dy;
+    if (inn === 'rise') y += (1 - k) * 80;
+    s *= 1 + 0.03 * P(t, t0, t1);
+    if (pulse && t > t0 + .25) s *= 1 + pulse * Math.exp(-(((t - t0) % B) / B) * 5);
+    let r = tilt * (1 - k) + (pulse ? Math.sin((t - t0) * 7) * 4 : 0);
+    if (t > t1) {
+      const q = eo(P(t, t1, t1 + 0.18));
+      if (out === 'zoom') { s *= lerp(1, 1.6, q); blur += q * 10; }
+      else if (out === 'up') { y -= q * 150; blur += q * 14; }
+      else if (out === 'drop') { y += q * 170; blur += q * 14; }
+      o *= 1 - q;
+    }
+    T(this.e, { y, s, o, blur, r });
+  }
+}
+const slam = (html, t0, t1, opt = {}, upd = {}) => { const s = new Slam(html, opt); add(t => s.update(t, t0, t1, upd)); if (opt.sound !== 'none') ev(t0, opt.sound || 'pop'); return s; };
+
+function marquee(word, y, t0, t1, { size = 400, speed = 230, dir = -1, color } = {}) {
+  const e = mk(Array(6).fill(word).join(' · '), 'mq', CAM, `font-size:${size}px` + (color ? `;-webkit-text-stroke-color:${color}` : ''));
+  add(t => { if (t < t0 || t > t1 + .3) return T(e, { o: 0 }); const k = eo(P(t, t0, t0 + .4)) * (1 - P(t, t1, t1 + .3)); T(e, { x: dir * ((t - t0) * speed) - 600 + (dir > 0 ? -1400 : 0), y: y - size / 2, o: k }); });
+}
+function tag(text, t0, t1) {
+  const e = mk(text, 'pill', CAM, `font-size:30px;letter-spacing:.16em;padding:14px 30px;border:3px solid ${RED};color:${RED};background:rgba(255,255,255,.75);box-shadow:0 8px 24px rgba(0,0,0,.08)`);
+  add(t => { if (t < t0 || t > t1 + .3) return T(e, { o: 0 }); const k = ex(P(t, t0, t0 + .3)) * (1 - P(t, t1, t1 + .25)); T(e, { x: 540 - e.offsetWidth / 2, y: 312 - (1 - k) * 30, o: k }); });
+}
+// word-by-word subtitles of the narration (big, bottom-middle, TikTok style)
+function captions(id, t0, { y = 1340, size = 56, hide = [], w = 700 } = {}) {
+  const text = (D.lines && D.lines[id]) || ''; if (!text) return;
+  size = Math.max(Math.round(size * 1.22), 60); w = Math.min(Math.max(w, 680), 700);   // big enough to read muted on a phone
+  const words = text.split(' '), dur = VO(id), total = text.length;
+  const box = mk('', 'cap', CAM, `width:${w}px;text-align:center;font:900 ${size}px "Inter Display";letter-spacing:-.02em;line-height:1.12;white-space:normal;color:${INK};-webkit-text-stroke:10px #fff;paint-order:stroke fill`);
+  const spans = words.map(w => { const s = document.createElement('span'); s.textContent = w + ' '; s.style.cssText = 'display:inline-block;margin:0 .06em;'; box.appendChild(s); return s; });
+  let off = 0; const starts = words.map(w => { const a = off; off += w.length + 1; return t0 + dur * a / total * .92; });
+  add(t => {
+    if (t < t0 || t > t0 + dur + .35 || hide.some(([a, b]) => t >= a && t < b)) return T(box, { o: 0 });
+    T(box, { x: 540 - w / 2, y: Math.min(y - box.offsetHeight / 2, 1395 - box.offsetHeight), o: 1 - P(t, t0 + dur + .1, t0 + dur + .35) });
+    spans.forEach((s, i) => { const k = ex(P(t, starts[i], starts[i] + .16)); const cur = t >= starts[i] && (i === words.length - 1 || t < starts[i + 1]);
+      s.style.opacity = k < .01 ? 0 : 1; s.style.transform = `translateY(${(1 - k) * 22}px) scale(${cur ? 1.08 : 1})`; s.style.color = cur ? RED : INK; });
+  });
+}
+
+// ---------------------------------------------------------------- ink kanji (SVG) with depth: shadow + extrusion
+const NS = 'http://www.w3.org/2000/svg';
+// A stroke is an index into D.strokes, or its own flat point list (a real piece drawn on its own).
+const strokeOf = i => typeof i === 'number' ? D.strokes[i] : i;
+function strokeBBox(ids) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  ids.forEach(i => { const f = strokeOf(i); for (let j = 0; j < f.length; j += 2) { x0 = Math.min(x0, f[j]); x1 = Math.max(x1, f[j]); y0 = Math.min(y0, f[j + 1]); y1 = Math.max(y1, f[j + 1]); } });
+  return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
+}
+const pathD = f => { let d = `M${f[0]} ${f[1]}`; for (let i = 2; i < f.length; i += 2) d += ` L${f[i]} ${f[i + 1]}`; return d; };
+
+// Brush-ink kanji (same calligraphy look as the Drawing format), one canvas per part.
+function inkWidth(u) { return (u < .05 ? 92 + u / .05 * 22 : u < .16 ? 114 - (u - .05) * 230 : u > .8 ? 88 * (1 - (u - .8) / .2 * .9) : 88 - (u - .16) * 18) * .62; }
+function resample(f) { const pts = []; for (let j = 0; j < f.length; j += 2) pts.push([f[j], f[j + 1]]); const rs = [];
+  for (let i = 0; i < pts.length - 1; i++) { const [a, b] = [pts[i], pts[i + 1]]; const d = Math.hypot(b[0] - a[0], b[1] - a[1]); const m = Math.max(2, d / 2); for (let k = 0; k < m; k++) rs.push([a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m]); }
+  rs.push(pts[pts.length - 1]); return rs; }
+function brush(ctx, rs, upto, color, seed) { let s2 = seed; const r2 = () => (s2 = (s2 * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < upto; i++) { const u = i / rs.length, w = inkWidth(u) * (.94 + .06 * Math.sin(i * .09)); const [x, y] = rs[i];
+    ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(x, y, w / 2, w / 2 * .86, .6, 0, 6.283); ctx.fill();
+    if (u > .6 && r2() < .45) { ctx.fillStyle = 'rgba(255,255,255,.55)'; for (let h = 0; h < 2; h++) { const o = (r2() - .5) * w; ctx.fillRect(x + o * .3, y + o, 2 + r2() * 2.5, 1.4); } } } }
+class Glyph {
+  constructor(groups) {
+    this.svg = document.createElement('div'); this.svg.style.cssText = 'position:absolute;left:0;top:0;width:1080px;height:1920px'; CAM.appendChild(this.svg);
+    this.g = groups.map((ids, gi) => {
+      const wrap = document.createElement('div'); wrap.style.cssText = 'position:absolute;left:0;top:0;width:1024px;height:1024px;transform-origin:0 0;filter:drop-shadow(0 22px 26px rgba(0,0,0,.14))'; this.svg.appendChild(wrap);
+      const black = document.createElement('canvas'), red = document.createElement('canvas');
+      [black, red].forEach(c => { c.width = 1024; c.height = 1024; c.style.cssText = 'position:absolute;left:0;top:0'; wrap.appendChild(c); });
+      const rss = ids.map(i => resample(strokeOf(i))), rc = red.getContext('2d');
+      rss.forEach((rs, j) => brush(rc, rs, rs.length, RED, 7 + gi * 31 + j)); red.style.opacity = 0;
+      return { wrap, black, red, rss, prog: ids.map(() => 0), key: '', bb: strokeBBox(ids), gi };
+    });
+  }
+  place(i, { cx, cy, size, rot = 0, whole = 1, o = 1, z = 0 }) {
+    const G = this.g[i], bb = G.bb, sA = size / Math.max(bb.w, bb.h, 260) * 0.82, sW = size / 1024;
+    const s = lerp(sA, sW, whole), ox = lerp(bb.cx, 512, whole), oy = lerp(bb.cy, 512, whole);
+    G.wrap.style.transform = `translate(${cx.toFixed(1)}px,${(cy + z).toFixed(1)}px) rotate(${rot.toFixed(2)}deg) scale(${s.toFixed(4)}) translate(${-ox}px,${-oy}px)`; G.wrap.style.opacity = o;
+    const key = G.prog.map(p => p.toFixed(3)).join(',');
+    if (key !== G.key) { G.key = key; const c = G.black.getContext('2d'); c.clearRect(0, 0, 1024, 1024);
+      G.rss.forEach((rs, j) => { const n = Math.floor(G.prog[j] * rs.length); if (n > 0) brush(c, rs, n, 'rgba(14,12,12,.97)', 7 + G.gi * 31 + j); }); }
+  }
+  progress(i, j, k) { this.g[i].prog[j] = k; }
+  color(c) { this.g.forEach(G => { G.red.style.opacity = c === RED ? 1 : 0; G.black.style.opacity = c === RED ? 0 : 1; }); }
+  show(o) { this.svg.style.opacity = o; this.svg.style.visibility = o > 0.002 ? 'visible' : 'hidden'; }
+}
+
+// ---------------------------------------------------------------- CTA: phone with the app + logo, voiced
+// ---------------------------------------------------------------- varied endings (showcase + logo + closing line)
+const SHOW = {};
+SHOW.switcher = (t0, tL) => {
+  const screens = D.appScreens || [D.app];
+  const ph = mk(`<div class="sw" style="position:absolute;left:0;top:0;height:100%;width:${screens.length * 100}%;display:flex">${screens.map(sc => `<img src="${sc}" style="width:${100 / screens.length}%;height:100%;object-fit:cover;display:block">`).join('')}</div>`, 'phone');
+  const strip = ph.querySelector('.sw'), per = (tL - t0 - .7) / (screens.length - 1);
+  for (let k = 1; k < screens.length; k++) ev(t0 + .4 + per * k - .05, 'swish');
+  add(t => { if (t < t0 || t > tL + .3) return T(ph, { o: 0 });
+    const k = spring(P(t, t0, t0 + .65)), q = eio(P(t, tL - .15, tL + .2));
+    T(ph, { x: 259, y: lerp(1950, 290, Math.min(1.08, k)), rx: lerp(40, 8, Math.min(1, k)), ry: Math.sin((t - t0) * 2) * 14, z: lerp(-300, 0, Math.min(1, k)) - q * 600, s: .8, o: 1 - q });
+    let pos = 0; for (let n = 1; n < screens.length; n++) pos += spring(P(t, t0 + .4 + per * n - .05, t0 + .4 + per * n + .45));
+    strip.style.transform = `translateX(${(-pos * 100 / screens.length).toFixed(3)}%)`; });
+};
+SHOW.counter = (t0, tL) => {
+  const tiles = (D.tiles || []).slice(0, 36).map((g, i) => ({ e: mk(`<div class="jp" style="width:120px;height:120px;border-radius:26px;background:#fff;box-shadow:0 14px 30px rgba(0,0,0,.12);font-size:84px;line-height:120px;text-align:center;color:${i % 5 === 0 ? RED : INK}">${g}</div>`), a: rnd() * 6.283, r: 330 + rnd() * 420, z: rnd(), d: rnd() * .5 }));
+  const num = new Slam('0', { y: 900, size: 230 }), lab = new Slam('KANJI · <span class="red">N5 → N1</span>', { y: 1060, size: 64, weight: 800, ls: '.02em' });
+  for (let k = 0; k < 10; k++) ev(t0 + .1 + k * .1, 'tick');
+  add(t => { const on = t >= t0 && t < tL + .3, out = eo(P(t, tL - .1, tL + .25));
+    num.e.firstChild.textContent = Math.round(2200 * eo(P(t, t0 + .05, t0 + 1.15))).toLocaleString('en-US');
+    num.update(t, t0, tL - .05, { out: 'zoom', inn: 'pop' }); lab.update(t, t0 + .2, tL - .05, { out: 'zoom', inn: 'rise' });
+    tiles.forEach(o => { if (!on) return T(o.e, { o: 0 }); const k = eo(P(t, t0 + o.d * .6, t0 + o.d * .6 + .7)), ang = o.a + (t - t0) * .45 * (o.z > .5 ? 1 : -1), rr = o.r * (.4 + .6 * k) * (1 + out * 1.6);
+      T(o.e, { x: 480 + Math.cos(ang) * rr, y: 900 + Math.sin(ang) * rr * 1.25, z: lerp(-900, (o.z - .5) * 700, k), s: (.6 + o.z * .5) * k, r: Math.sin(t + o.a) * 10, ry: Math.sin(t * 1.5 + o.a) * 30, o: clamp(k * 2) * (1 - out) }); }); });
+};
+SHOW.cards = (t0, tL) => {
+  const defs = [['FLASHCARDS', `<span class="jp" style="font-size:150px">火</span>`], ['QUIZ', `<span class="jp" style="font-size:130px">山</span><div class="jp" style="font-size:34px;color:#22c55e">やま ✓</div>`],
+    ['BUILD FROM<br>RADICALS', `<span class="jp" style="font-size:96px">亻+木=<span class="red">休</span></span>`], ['DRAWING', `<span class="jp" style="font-size:150px">川</span>`]];
+  const cards = defs.map(([title, art], i) => mk(`<div style="width:380px;height:470px;border-radius:44px;background:#fff;box-shadow:0 30px 60px rgba(0,0,0,.14);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px">
+     <div style="height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:${INK}">${art}</div><div style="font:900 ${title.includes('<br>') ? 38 : 44}px 'Inter Display';letter-spacing:-.02em;line-height:1.02;text-align:center;color:${INK}">${title}</div>
+     <div style="font:800 26px 'Inter Display';padding:10px 26px;border-radius:99px;background:${RED};color:#fff">START →</div></div>`));
+  const head = new Slam('4 WAYS TO <span class="red">LEARN</span>', { y: 350, size: 76 });
+  cards.forEach((c, i) => ev(t0 + .2 + i * .18, 'whoosh', { dir: i % 2 ? 1 : -1 }));
+  add(t => { head.update(t, t0 + .1, tL - .1, { out: 'zoom', inn: 'slam' });
+    cards.forEach((c, i) => { if (t < t0 || t > tL + .3) return T(c, { o: 0 });
+      const k = spring(P(t, t0 + .2 + i * .18, t0 + .9 + i * .18)), out = eo(P(t, tL - .15, tL + .2)), col = i % 2, row = (i / 2) | 0;
+      T(c, { x: 170 + col * 360, y: 395 + row * 395, s: .74, z: lerp(-1800, 0, Math.min(1, k)) - out * 800, ry: lerp((col ? 1 : -1) * 120, (col ? -1 : 1) * 10, Math.min(1, k)) + Math.sin(t * 1.6 + i) * 6, rx: lerp(50, 4, Math.min(1, k)), o: clamp(k * 3) * (1 - out) }); }); });
+};
+// Streak ending in the app's own style: the app's flame animation ignites (light theme), then the
+// Home streak card ("N day streak" + freezes) and the week row of slots fill in.
+const FIRE = []; const FIRE0 = 52, FIRE_IGN = 76;
+if (D.endVariant === 'streak' && D.oldEnding) for (let k = FIRE0; k < 144; k++) { const im = new Image(); im.src = `fire/f${String(k).padStart(3, '0')}.png`; FIRE.push(im); }
+SHOW.streak = (t0, tL) => {
+  // Exactly the app's streak celebration (light theme): gray ember lights up, 6 -> 7 day streak,
+  // a freeze is earned, NEW BEST stamp slams down.
+  const card = mk('', '', CAM, 'width:800px;height:1120px;border-radius:64px;background:#ffffff;box-shadow:0 40px 90px rgba(20,30,50,.25)');
+  const glow = mk('', '', CAM, 'width:820px;height:820px;border-radius:50%;background:radial-gradient(circle,rgba(255,165,60,.40),rgba(255,165,60,0) 66%)');
+  const cv = document.createElement('canvas'); cv.width = 600; cv.height = 550; const cx = cv.getContext('2d');
+  const fl = mk('', '', CAM); fl.appendChild(cv);
+  const tIgn = t0 + (FIRE_IGN - FIRE0) / 30, tFrz = tIgn + .75, tStamp = tIgn + 1.15;
+  hit(tIgn, .5, 520); ev(tIgn - .03, 'file', { path: 'fire_whoosh.ogg', gain: 1 }); ev(tIgn + .3, 'file', { path: 'streak_chime.ogg', gain: .9 });
+  ev(tFrz, 'file', { path: 'freeze_ting.ogg', gain: .9 }); ev(tStamp + .2, 'file', { path: 'unlock_stamp.ogg', gain: 1 }); ev(tStamp + .7, 'pop'); hit(tStamp + .2, .3, 300);
+  const sparks = Array.from({ length: 18 }, (_, k) => ({ e: mk('', '', CAM, `width:${10 + rnd() * 10}px;height:${10 + rnd() * 10}px;border-radius:50%;background:${['#FAC775', '#EF9F27', '#F0997B'][k % 3]}`), a: -Math.PI * (.05 + .9 * rnd()), r: 200 + rnd() * 220, d: .6 + rnd() * .3 }));
+  const num = mk('6', '', CAM, "width:1080px;text-align:center;font:900 230px 'Inter Display';letter-spacing:-.04em;line-height:1;color:#5F5E5A");
+  const title = mk('day streak', '', CAM, "width:1080px;text-align:center;font:800 70px 'Inter Display';letter-spacing:-.02em;color:#17171c");
+  const row = mk([0, 1, 2].map(k => `<img class="sl" src="${k < 2 ? 'slot_full_light.png' : 'slot_empty_light.png'}" style="width:96px;height:96px;margin:0 9px">`).join(''));
+  const sl3 = row.querySelectorAll('.sl')[2];
+  const keep = mk('🔥 Keep your streak alive', 'pill', CAM, "font-size:40px;padding:14px 34px;background:#fff4e8;color:#D85A30;box-shadow:0 12px 28px rgba(216,90,48,.18)");
+  const stamp = mk('★ NEW BEST ★', '', CAM, "font:900 42px 'Inter Display';color:#D99A1E;background:rgba(217,154,30,.16);border:6px solid #D99A1E;border-radius:22px;padding:8px 22px;white-space:nowrap");
+  add(t => {
+    const on = t >= t0 && t < tL + .3, out = eo(P(t, tL - .15, tL + .2)), fo = 1 - out;
+    if (!on) { [card, glow, fl, num, title, row, stamp, keep].forEach(e => T(e, { o: 0 })); sparks.forEach(p => T(p.e, { o: 0 })); return; }
+    const ck = spring(P(t, t0 - .05, t0 + .45)); T(card, { x: 140, y: 250 + (1 - Math.min(1, ck)) * 260, s: .9 + .1 * Math.min(1, ck), r: (1 - Math.min(1, ck)) * 6, o: clamp(ck * 3) * fo });
+    const fi = clamp(Math.floor((t - t0) * 30), 0, FIRE.length - 1); cx.clearRect(0, 0, 600, 550); if (FIRE[fi] && FIRE[fi].complete) cx.drawImage(FIRE[fi], 0, 0);
+    const ink = spring(P(t, t0, t0 + .5)), lit = t >= tIgn, pk = P(t, tIgn, tIgn + .55);
+    const fb = t > tStamp + .5 ? .06 * Math.exp(-(((t - tStamp - .5) % B) / B) * 5) : 0;
+    T(fl, { x: 240, y: 170 - out * 80, s: Math.min(1, ink) * (lit ? 1 + .1 * Math.exp(-(t - tIgn) * 5) : 1) + fb, o: fo });
+    T(glow, { x: 130, y: 40, s: (.55 + .5 * eo(pk)) * (1 + .03 * Math.sin(t * 7)), o: lit ? eo(pk) * fo : 0 });
+    sparks.forEach(p => { const q = (t - tIgn) / p.d; if (q < 0 || q > 1) return T(p.e, { o: 0 }); const e = eo(q); T(p.e, { x: 540 + Math.cos(p.a) * p.r * e, y: 560 + Math.sin(p.a) * p.r * e, o: (1 - Math.max(0, q - .35) / .65) * fo }); });
+    num.textContent = lit ? '7' : '6'; num.style.color = lit ? '#D85A30' : '#5F5E5A';
+    const pop = lit ? 1 + .25 * Math.sin(Math.PI * Math.min(1, pk)) * (1 - pk * .3) : 1;
+    const rk = spring(P(t, t0 + .1, t0 + .6));
+    const kk = spring(P(t, tStamp + .7, tStamp + 1.2)); T(keep, { x: 540 - keep.offsetWidth / 2, y: 1185 + (1 - Math.min(1, kk)) * 60, s: kk, o: t < tStamp + .7 ? 0 : clamp(kk * 2) * fo });
+    const bt = t > tStamp + .5 ? .08 * Math.exp(-(((t - tStamp - .5) % B) / B) * 5) : 0;     // keeps pulsing on the beat
+    T(num, { x: 0, y: 700 + (1 - Math.min(1, rk)) * 80, s: pop + bt, o: clamp(rk * 2) * fo });
+    T(title, { x: 0, y: 940, o: clamp(P(t, t0 + .2, t0 + .45)) * fo });
+    const want = t >= tFrz ? 'slot_full_light.png' : 'slot_empty_light.png'; if (!sl3.src.endsWith(want)) sl3.src = want;
+    const fp = P(t, tFrz, tFrz + .5); sl3.style.transform = `scale(${(1 + .2 * Math.sin(Math.PI * fp)).toFixed(3)})`;
+    T(row, { x: 540 - row.offsetWidth / 2, y: 1050, o: clamp(P(t, t0 + .3, t0 + .55)) * fo });
+    const sk = P(t, tStamp, tStamp + .2), set = P(t, tStamp + .2, tStamp + .4);
+    T(stamp, { x: 640, y: 690, s: t < tStamp ? 2.6 : lerp(2.6, 1, sk * sk) * (1 + .08 * Math.sin(Math.PI * set)), r: lerp(-24, -9, sk), o: clamp(sk * 8) * fo });
+  });
+};
+SHOW.phone3d = (t0, tL) => {
+  const ph = mk(`<img src="${(D.appScreens || [D.app])[0]}">`, 'phone');
+  const orb = (D.tiles || []).slice(0, 14).map((g, i) => mk(`<div class="jp" style="width:110px;height:110px;border-radius:24px;background:#fff;box-shadow:0 12px 26px rgba(0,0,0,.12);font-size:76px;line-height:110px;text-align:center;color:${i % 4 ? INK : RED}">${g}</div>`));
+  ev(t0 + .1, 'whoosh', { dir: 1 }); ev(t0 + .9, 'whoosh', { dir: -1 });
+  add(t => { if (t < t0 || t > tL + .3) { T(ph, { o: 0 }); orb.forEach(o => T(o, { o: 0 })); return; }
+    const k = eo(P(t, t0, tL - .2)), out = eo(P(t, tL - .15, tL + .2));
+    T(ph, { x: 259, y: 330, ry: lerp(-200, 15, k), rx: 8, z: lerp(-500, 0, eo(P(t, t0, t0 + .6))) - out * 700, s: .8, o: (1 - out) * clamp(P(t, t0, t0 + .2) * 5) });
+    orb.forEach((o, i) => { const a = i / orb.length * 6.283 + (t - t0) * 1.6; T(o, { x: 485 + Math.cos(a) * 470, y: 870 + Math.sin(i * 1.7) * 380, z: Math.sin(a) * 500, ry: -a * 57, o: clamp(P(t, t0 + .1, t0 + .4)) * (1 - out) }); }); });
+};
+// Short outro (owner, 2026-11-29: watch -> follow -> link in bio -> install). About 2.5 s instead of the old 5-7 s showcase:
+// a long ad-like ending made people swipe away before the loop. Logo + name + "7-day free trial · link in bio" + follow ask
+// + Google Play, while voice C says the closing line. The old showcase endings (SHOW.*) stay in the file but are not used.
+function endSegment(t0) {
+  const cta = D.ctaId || 'cta', logoV = D.logoVariant || 'slam';
+  say(t0 + .08, cta);
+  const tE = t0 + Math.max(2.3, .08 + VO(cta) + .45);
+  ev(t0, 'whoosh', { dir: -1 }); hit(t0 + .05, .6, 560);
+  const bg = mk('', '', CAM, `width:1080px;height:1920px;background:radial-gradient(circle at 50% 38%,#ffffff 0,#f3f5f8 55%,${BGC} 100%)`);
+  // kanji tiles drift up behind the outro, so it never stands still
+  const drift = (D.tiles || []).slice(0, 16).map((g, i) => ({ e: mk(`<div class="jp" style="width:110px;height:110px;border-radius:24px;background:#fff;box-shadow:0 12px 26px rgba(0,0,0,.10);font-size:74px;line-height:110px;text-align:center;color:${i % 4 ? INK : RED}">${g}</div>`),
+    x: 60 + (i % 8) * 125 + (i > 7 ? 60 : 0), y0: 1500 + (i > 7 ? 420 : 0) + rnd() * 300, v: 260 + rnd() * 160, r: (rnd() - .5) * 30, s: .55 + rnd() * .35 }));
+  const logo = mk(`<img src="icon.svg" style="width:260px;height:260px;border-radius:60px;display:block;box-shadow:0 30px 70px rgba(232,32,42,.30),0 10px 24px rgba(0,0,0,.12)">`);
+  const name = new Slam('I Love Kanji', { y: 800, size: 124, maxW: 680 });
+  const trial = mk('7-DAY FREE TRIAL · LINK IN BIO', 'pill', CAM, `font:900 40px "Inter Display";letter-spacing:-.01em;padding:20px 34px;background:${RED};color:#fff;box-shadow:0 18px 40px rgba(232,32,42,.35)`);
+  const follow = mk('+ FOLLOW FOR DAILY KANJI TIPS', 'pill', CAM, `font:800 34px "Inter Display";padding:16px 30px;background:#fff;color:${INK};box-shadow:0 12px 30px rgba(0,0,0,.10)`);
+  const gp = mk('Get it on Google Play', 'pill', CAM, `font:800 38px "Inter Display";padding:16px 34px;background:${INK};color:#fff;box-shadow:0 16px 40px rgba(0,0,0,.18)`);
+  add(t => {
+    if (t < t0) { [bg, logo, trial, follow, gp].forEach(e => T(e, { o: 0 })); drift.forEach(d => T(d.e, { o: 0 })); name.update(t, -9, -8); return; }
+    T(bg, { o: clamp(P(t, t0, t0 + .12)) });
+    drift.forEach(d => T(d.e, { x: d.x, y: d.y0 - (t - t0) * d.v * 1.6, r: d.r + (t - t0) * 12, s: d.s, o: .5 * clamp(P(t, t0 + .1, t0 + .4)) }));
+    const lk = P(t, t0, t0 + .45), beat = t > t0 + .6 ? .06 * Math.exp(-(((t - t0 - .6) % B) / B) * 5) : 0;
+    const base = { x: 410, y: 430, o: clamp(lk * 4) };
+    if (logoV === 'slam') T(logo, { ...base, s: lerp(2.4, 1, ex(lk)) + beat, r: (1 - ex(lk)) * -12 });
+    else if (logoV === 'flip') T(logo, { ...base, ry: lerp(180, 0, eio(lk)), s: 1 + beat });
+    else T(logo, { ...base, y: lerp(1100, 430, spring(lk * .9)), r: (1 - eo(lk)) * 20, s: 1 + beat });
+    name.update(t, t0 + .15, tE + 1, { inn: 'slam' });
+    const pk = spring(P(t, t0 + .35, t0 + .9)); T(trial, { x: 540 - trial.offsetWidth / 2, y: 930, s: Math.min(1.04, pk) * (1 + beat * .6), o: clamp(pk * 3) });
+    const fk = spring(P(t, t0 + .6, t0 + 1.1)); T(follow, { x: 540 - follow.offsetWidth / 2, y: 1080, s: fk, o: clamp(fk * 3) });
+    const gk = spring(P(t, t0 + .8, t0 + 1.3)); T(gp, { x: 540 - gp.offsetWidth / 2, y: 1200, s: gk, o: clamp(gk * 3) });
+  });
+  ev(t0 + .35, 'pop'); ev(t0 + .6, 'pop'); ev(t0 + .8, 'pop');
+  return tE;
+}
+function hookWords(words, t0, y = 900) {
+  words.forEach((w, i) => slam(w.html, w.t, (i < words.length - 1 ? words[i + 1].t : w.end) - .03, { y: w.y || y, size: w.size || 230, maxW: w.maxW || 640, jp: w.jp, color: w.color, sound: w.sound || 'pop' }, { out: w.out || 'zoom', inn: w.inn || 'slam', tilt: w.tilt || 0, pulse: w.pulse || 0 }));
+}
+// Hook text from the agent's recipe (D.hookScreen: [{text, at}], *word* = red), else the format's built-in hook.
+function screenHook(id, h0, fallback, style, end) {
+  const src = (D.hookScreen && D.hookScreen.length) ? D.hookScreen.map(w => ({ t: w.at ? wordTime(id, w.at, h0) : h0, html: w.text.replace(/\*([^*]+)\*/g, '<span class="red">$1</span>') })) : fallback;
+  const items = src.map((w, i) => ({ ...style, ...w, ...(i === src.length - 1 ? { end, ...(style.last || {}) } : {}) }));
+  items.forEach(w => { if ((w.y || 900) >= 600) { w.size = Math.max(w.size || 230, 104); w.maxW = Math.max(w.maxW || 640, 690); } });   // hook text low on the screen is big: readable muted on a phone (top hooks keep their size: the safe zone starts at y 240)
+  for (let i = 1; i < items.length; i++) items[i].t = Math.max(items[i].t, items[i - 1].t + .25);
+  hookWords(items, 0); return items;
+}
+const wordTime = (id, word, t0, last) => { const txt = D.lines[id] || '', lw = word.toLowerCase(), lt = txt.toLowerCase(); const i = last ? lt.lastIndexOf(lw) : lt.indexOf(lw); return t0 + VO(id) * Math.max(0, i) / Math.max(1, txt.length) * .92; };
+
+// ================================================================= FORMATS
+const FORMATS = {};
+
+FORMATS.drawing = () => {
+  const nS = D.strokes.length, h0 = .05; say(h0, 'draw_1');
+  const tP = h0 + Q(VO('draw_1') + .2);
+  const dh = screenHook('draw_1', h0, [{ t: h0, html: "YOU'RE WRITING" }, { t: wordTime('draw_1', 'this', h0), html: 'THIS KANJI' }, { t: wordTime('draw_1', 'wrong', h0), html: '<span class="red">WRONG</span>' }], { size: 120, y: 1300, last: { size: 160, sound: 'hitsmall' } }, tP);
+  const cross = mk(`<div style="font:900 560px 'Inter Display';color:${RED};line-height:1">✕</div>`);
+  const tX = dh[dh.length - 1].t; hit(tX, .7, 800);
+  add(t => { if (t < tX || t > tP) return T(cross, { o: 0 }); const k = spring(P(t, tX, tX + .5)); T(cross, { x: 540 - 190, y: 540, s: k, r: -8, o: clamp(k * 2) * (1 - P(t, tP - .15, tP)) }); });
+  whip(tP, 1);
+  const paper = mk('<canvas width="1080" height="1920" style="position:absolute;left:0;top:0"></canvas><canvas width="1080" height="1920" style="position:absolute;left:0;top:0"></canvas>', '', CAM, 'width:1080px;height:1920px;transform-origin:0 0;z-index:-1');
+  const [pc, ic] = paper.querySelectorAll('canvas'); const px = pc.getContext('2d'), ix = ic.getContext('2d');
+  px.clearRect(0, 0, 1080, 1920);   // transparent: the dusty-blue background (with its drifting light) shows through
+  if (0) for (let i = 0; i < 1400; i++) { px.lineWidth = rnd() * 1.6; px.beginPath(); const sx = rnd() * 1080, sy = rnd() * 1920, a = rnd() * 6.28, l = 18 + rnd() * 90; px.moveTo(sx, sy); px.quadraticCurveTo(sx + Math.cos(a) * l / 2 + rnd() * 9, sy + Math.sin(a) * l / 2, sx + Math.cos(a) * l, sy + Math.sin(a) * l); px.stroke(); }
+  
+  const S = 0.76, OX = 540 - 512 * S, OY = 800 - 512 * S, toP = (x, y) => [OX + x * S, OY + y * S];
+  const strokes = D.strokes.map(f => { const pts = []; for (let j = 0; j < f.length; j += 2) pts.push(toP(f[j], f[j + 1])); const rs = []; for (let i = 0; i < pts.length - 1; i++) { const [a, b] = [pts[i], pts[i + 1]]; const d = Math.hypot(b[0] - a[0], b[1] - a[1]); const m = Math.max(2, d / 2.5); for (let k = 0; k < m; k++) rs.push([a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m]); } rs.push(pts[pts.length - 1]); return rs; });
+  const width = u => (u < .05 ? 92 + u / .05 * 22 : u < .16 ? 114 - (u - .05) * 230 : u > .8 ? 88 * (1 - (u - .8) / .2 * .9) : 88 - (u - .16) * 18) * S * .66;
+  const dabs = (ctx, rs, upto, seedBase) => { let s2 = seedBase; const r2 = () => (s2 = (s2 * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < upto; i++) { const u = i / rs.length, w = width(u) * (.93 + .07 * Math.sin(i * .09)); const [x, y] = rs[i];
+      ctx.fillStyle = 'rgba(12,9,7,.97)'; ctx.beginPath(); ctx.ellipse(x, y, w / 2, w / 2 * .84, .6, 0, 6.283); ctx.fill();
+      if (u > .55 && r2() < .5) { ctx.fillStyle = `rgba(255,255,255,${.3 + r2() * .5})`; for (let h = 0; h < 3; h++) { const o = (r2() - .5) * w; ctx.fillRect(x + o * .3, y + o, 2 + r2() * 3, 1.6); } } } };
+  say(tP + .1, 'draw_2');
+  slam('THE REAL', tP + .1, wordTime('draw_2', 'stroke', tP + .1) - .03, { y: 820, size: 190 }, { out: 'zoom' });
+  const tFor = wordTime('draw_2', 'for', tP + .1);
+  slam('<span class="red">STROKE ORDER</span>', wordTime('draw_2', 'stroke', tP + .1), tFor - .03, { y: 820, size: 150, sound: 'hitsmall' }, { out: 'zoom' });
+  slam(`FOR ${D.meaning.toUpperCase()} <span class="jp red">${D.kanji}</span>`, tFor, tP + .1 + VO('draw_2') + .15, { y: 820, size: 170, sound: 'pop' }, { out: 'zoom', pulse: .06 });
+  const tS = tP + .1 + VO('draw_2') + .3; zoomCut(tS - .02);
+  // behind "THE REAL STROKE ORDER": the kanji itself, big and faint, slowly turning – the screen is never empty text
+  const ghost = mk(`<div class="jp" style="font-size:820px;line-height:1;color:rgba(18,18,20,.16)">${D.kanji}</div>`);
+  add(t => { if (t < tP || t > tS + .2) return T(ghost, { o: 0 }); const k = eio(P(t, tP, tS));
+    T(ghost, { x: 540 - ghost.offsetWidth / 2, y: 410, s: .78 + .42 * k, r: -9 + 16 * k, o: clamp(P(t, tP, tP + .25) * 4) * (1 - P(t, tS - .15, tS + .15)) }); });
+  const slot = Math.max(.32, Math.min(.75, Math.max(5.2, VO('draw_2') + 1.2) / nS)), travel = .2, tDone = tS + slot * nS;
+  for (let i = 0; i < nS; i++) ev(tS + slot * (i + travel), 'brush', { dur: +(slot * (1 - travel)).toFixed(3) });
+  const done = document.createElement('canvas'); done.width = 1080; done.height = 1920; const dx = done.getContext('2d'); let doneN = 0;
+  const tSeal = Q(tDone + .9); hit(tSeal, 1, 1090); ev(tSeal, 'stamp'); ev(tSeal, 'drop');
+  const seal = mk(`<div class="jp" style="width:170px;height:170px;background:#c8141c;color:#efe5d3;font-size:128px;line-height:170px;text-align:center;border-radius:14px;box-shadow:inset 0 0 0 7px #c8141c,inset 0 0 0 11px #efe5d3">${D.kanji}</div>`);
+  say(tSeal + .1, 'draw_3'); const tN = tSeal + .1 + VO('draw_3') + .2; ev(tN, 'native');
+  const mean = new Slam(D.meaning.toUpperCase(), { y: 1225, size: 140, maxW: 560, color: '#14100c', shadow: false });   // maxW 560 leaves room for the pop + beat pulse (long meanings like RESOURCES left the safe zone)
+  const read = new Slam(`<span class="jp">${D.word.jp}</span> · <span class="jp" style="color:#c8141c">${D.word.reading}</span>`, { y: 1335, size: 50, color: '#2a1d14', weight: 700, shadow: false });
+  const tTip = tN + D.native_dur + .2; say(tTip, 'draw_4');
+  const dparts = (D.parts || []).map((p, i) => { const w = (D.partWords || [])[i] || p.meaning; const t0 = wordTime('draw_4', w, tTip);
+    ev(t0, 'pop'); return { t0, e: mk(`<span class="jp" style="color:#c8141c;font-size:60px">${p.glyph}</span>&nbsp;<span style="font:900 44px 'Inter Display';letter-spacing:-.02em">${p.meaning.toUpperCase()}</span>`, 'pill', CAM, 'padding:14px 34px;background:#fff;box-shadow:0 14px 30px rgba(0,0,0,.12);color:#121214') }; });
+  const tEnd0 = tTip + Q(VO('draw_4') + .4);
+  const tSea2 = wordTime('draw_4', D.meaning, tTip, true); hit(tSea2, .7, 900); ev(tSea2, 'stamp');
+  add(t => {
+    if (t > tEnd0 + .35) { paper.style.visibility = 'hidden'; T(seal, { o: 0 }); mean.update(t, -9, -8); read.update(t, -9, -8); dparts.forEach(d => T(d.e, { o: 0 })); return; }
+    paper.style.visibility = 'visible'; const out = eo(P(t, tEnd0, tEnd0 + .3)); paper.style.opacity = 1 - out;
+    const f = (t - tS) / slot, cur = clamp(Math.floor(f), 0, nS - 1), local = f - Math.floor(f);
+    const nDone = t < tP ? nS : t < tS ? 0 : Math.min(nS, Math.floor(f));
+    if (t >= tP && t < tS) { ix.clearRect(0, 0, 1080, 1920); }
+    if (nDone < doneN) { dx.clearRect(0, 0, 1080, 1920); doneN = 0; }
+    if (t < tP) { const hk = 1 + .03 * P(t, 0, tP); paper.style.transform = `translate(${540 - 540 * hk}px,${800 - 800 * hk}px) scale(${hk})`; }
+    while (doneN < nDone) { dabs(dx, strokes[doneN], strokes[doneN].length, 99 + doneN); doneN++; }
+    ix.clearRect(0, 0, 1080, 1920); ix.drawImage(done, 0, 0);
+    let tip = strokes[0][0];
+    if (t >= tS && t < tDone) {
+      const rs = strokes[cur];
+      if (local < travel) { const prev = cur > 0 ? strokes[cur - 1][strokes[cur - 1].length - 1] : rs[0]; const q = eio(local / travel); tip = [lerp(prev[0], rs[0][0], q), lerp(prev[1], rs[0][1], q)]; }
+      else { const q = eo((local - travel) / (1 - travel)), n = Math.max(1, Math.floor(q * rs.length)); dabs(ix, rs, n, 99 + cur); tip = rs[Math.min(n, rs.length - 1)];
+        const g = ix.createRadialGradient(tip[0], tip[1], 0, tip[0], tip[1], 70); g.addColorStop(0, 'rgba(0,0,0,.32)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ix.fillStyle = g; ix.beginPath(); ix.arc(tip[0], tip[1], 70, 0, 6.283); ix.fill(); }
+    } else if (t >= tDone) tip = [540, 800];
+    const zin = eo(P(t, tS - .1, tS + .5)), zout = eio(P(t, tDone, tDone + .8));
+    const tipAt = tt => { if (tt < tS) return strokes[0][0]; if (tt >= tDone) return [540, 800]; const ff = (tt - tS) / slot, c = clamp(Math.floor(ff), 0, nS - 1), lo = ff - Math.floor(ff), r = strokes[c];
+      if (lo < travel) { const pv = c > 0 ? strokes[c - 1][strokes[c - 1].length - 1] : r[0], q = eio(lo / travel); return [lerp(pv[0], r[0][0], q), lerp(pv[1], r[0][1], q)]; }
+      return r[Math.min(r.length - 1, Math.floor(eo((lo - travel) / (1 - travel)) * r.length))]; };
+    let sx = 0, sy = 0; for (let k = 0; k < 6; k++) { const p = tipAt(t - k * .05); sx += p[0] / 6; sy += p[1] / 6; }
+    const zk = zin * (1 - zout), Z = lerp(1, 1.42, zk), fx = lerp(540, sx, zk), fy = lerp(800, sy, zk);
+    const tx = clamp(540 - fx * Z, 1080 - 1080 * Z - 60, 60), ty = clamp(860 - fy * Z, 1920 - 1920 * Z, 0);
+    const shr = typeof tTip !== 'undefined' && D.parts ? eio(P(t, tTip - .1, tTip + .4)) : 0, Zs = 1 - .2 * shr;
+    if (t >= tP) paper.style.transform = shr > 0 ? `translate(${(540 - 540 * Zs).toFixed(1)}px,${(lerp(800, 690, shr) - 800 * Zs).toFixed(1)}px) scale(${Zs.toFixed(4)})` : `translate(${tx.toFixed(1)}px,${ty.toFixed(1)}px) scale(${Z.toFixed(4)})`;
+    const sk = P(t, tSeal, tSeal + .22);
+    T(seal, t < tSeal ? { o: 0 } : { x: lerp(790, 740, shr), y: lerp(1010, 845, shr), s: lerp(2.6, 1, ex(sk)) * (1 - .18 * shr) * (t >= tSea2 ? lerp(1.8, 1, ex(P(t, tSea2, tSea2 + .25))) : 1), r: -8 + (1 - sk) * -10, o: clamp(sk * 4) * (1 - out) });
+    const lift = eio(P(t, tTip - .1, tTip + .35)) * (dparts.length ? 1 : 0);
+    mean.e.style.color = t >= tSea2 ? '#c8141c' : '#14100c';
+    mean.update(t, tSeal + .1, tEnd0, { out: 'zoom', inn: 'pop', dy: -lift * 125, pulse: t >= tSea2 ? .12 : 0 }); read.update(t, tN - .1, tTip + .2, { inn: 'rise', out: 'up' });
+    dparts.forEach((d, i) => { const k = spring(P(t, d.t0, d.t0 + .55)); if (t < d.t0) return T(d.e, { o: 0 });
+      const fit = Math.min(1, 660 / Math.max(1, d.e.offsetWidth)); T(d.e, { x: 540 - d.e.offsetWidth / 2, y: 1175 + i * 98, s: k * fit * (1 - out * .3), o: clamp(k * 2) * (1 - out) }); });
+  });
+  const tFinal = endSegment(tEnd0); whip(tEnd0, 1);
+  return { dur: tFinal, drop: tSeal, cam: t => ({ s: 1 + .015 * Math.sin(t * .6), r: (t > tP && t < tEnd0) ? 0 : .8 * Math.sin(t * .6) }), paper: [tP, tEnd0] };
+};
+
+
+// ================================================================= background (light), petals, camera, effects
+const BG = $('bg').getContext('2d'), GR = $('grain').getContext('2d');
+const grainFrames = [0, 1, 2, 3].map(() => { const c = document.createElement('canvas'); c.width = 360; c.height = 640; const x = c.getContext('2d'), d = x.createImageData(360, 640); for (let i = 0; i < d.data.length; i += 4) { const v = 128 + (rnd() - .5) * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } x.putImageData(d, 0, 0); return c; });
+const petals = Array.from({ length: 26 }, () => ({ x: rnd() * 1200 - 60, y: rnd() * 2100, v: 40 + rnd() * 90, s: .5 + rnd() * 1.1, r: rnd() * 6.28, w: .6 + rnd() * 1.6, z: rnd() }));
+function drawBG(t, camX) {     // dusty blue + a soft light that drifts slowly, so the background is never a dead flat colour
+  BG.fillStyle = BGC; BG.fillRect(0, 0, 1080, 1920);
+  const gx = 540 + 420 * Math.sin(t * .55), gy = 820 + 520 * Math.sin(t * .37 + 1.3);
+  const g = BG.createRadialGradient(gx, gy, 0, gx, gy, 1000); g.addColorStop(0, 'rgba(255,255,255,.30)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  BG.fillStyle = g; BG.fillRect(0, 0, 1080, 1920);
+}
+let FMT = null, FXC = null, FX = null; const sparkSets = [];
+function drawFX(t, paperOn) {
+  FX.clearRect(0, 0, 1080, 1920); return;
+  HITS.forEach((h, hi) => { if (h.str < .85) return; const d = t - h.t; if (d < 0 || d > 1.3) return; const cx = 540, cy = h.y;
+    for (let k = 0; k < 2; k++) { const q = clamp((d - k * .08) / .75); if (q <= 0 || q >= 1) continue;
+      FX.strokeStyle = `rgba(232,32,42,${(1 - q) * (k ? .35 : .6)})`; FX.lineWidth = 16 * (1 - q) + 1; FX.beginPath(); FX.arc(cx, cy, 60 + eo(q) * (700 + k * 220), 0, 6.283); FX.stroke(); }
+    if (!sparkSets[hi]) sparkSets[hi] = Array.from({ length: 54 }, () => ({ a: rnd() * 6.283, v: 600 + rnd() * 1300, s: 4 + rnd() * 9, l: .5 + rnd() * .7, c: rnd() < .5 ? RED : (rnd() < .5 ? '#ffb3ba' : '#121214'), sq: rnd() < .45, sp: (rnd() - .5) * 20 }));
+    sparkSets[hi].forEach(p => { const q = d / p.l; if (q >= 1) return; const dist = eo(q) * p.v * .7; const x = cx + Math.cos(p.a) * dist, y = cy + Math.sin(p.a) * dist + q * q * 320;
+      FX.globalAlpha = 1 - q; FX.fillStyle = p.c;
+      if (p.sq) { FX.save(); FX.translate(x, y); FX.rotate(p.sp * q); FX.fillRect(-p.s, -p.s * .5, p.s * 2, p.s); FX.restore(); }
+      else { FX.beginPath(); FX.arc(x, y, p.s * .6 * (1 - q * .5), 0, 6.283); FX.fill(); } FX.globalAlpha = 1; }); });
+}
+let ACC = null, GUESS = [];
+function accents() {      // step zooms / pans on the beat wherever nothing else is happening
+  const busy = [...HITS.map(h => h.t), ...WHIPS.map(w => w.t), ...ZOOMS];
+  const out = []; let k = 0;
+  for (let t = Math.max(B, .9); t < FMT.dur - .6; t += Math.max(B * 2, .9)) {
+    if (busy.some(b => Math.abs(b - t) < .35)) continue;
+    out.push({ t, kind: k++ % 4 });
+  }
+  return out;
+}
+function seek(t) {
+  if (!ACC) ACC = accents();
+  const c = FMT.cam(t); let x = 0, y = 0, rz = (c.r || 0) * .6, s = (c.s || 1);
+  // continuous slow push within each section, reset at every cut
+  const cuts = [0, ...WHIPS.map(w => w.t), ...ZOOMS].sort((a, b) => a - b); let a0 = 0, b0 = FMT.dur;
+  for (const cc of cuts) { if (cc <= t) a0 = cc; else { b0 = cc; break; } }
+  s *= 1 + .025 * eio(P(t, a0, b0));
+  // accents: quick eased step (in .2 s) that stays until the next cut
+  ACC.forEach(A => { if (A.t > t || A.t < a0) return; const q = ex(P(t, A.t, A.t + .22));
+    if (A.kind === 0) s *= 1 + .025 * q; else if (A.kind === 1) { x += 18 * q; rz += 1.0 * q; } else if (A.kind === 2) s *= 1 + .02 * q; else { x -= 18 * q; rz -= 1.0 * q; } });
+  s = Math.min(s, 1.07); x = clamp(x, -22, 22);
+  HITS.forEach(h => { const d = t - h.t; if (d >= 0 && d < .6) s *= 1 + .06 * h.str * Math.exp(-d * 9) * Math.sin(Math.min(d * 24, Math.PI / 2)); });
+  WHIPS.forEach(w => { const d = t - w.t; if (d > -.1 && d < .13) { if (d < 0) x += -w.dir * eo((d + .1) / .1) * 1100; else x += w.dir * (1 - eo(d / .13)) * 1100; } });
+  ZOOMS.forEach(zc => { const d = t - zc; if (d > -.12 && d < .16) { if (d < 0) s *= 1 + Math.pow((d + .12) / .12, 2) * .7; else s *= 1 - (1 - eo(d / .16)) * .3; } });
+  drawBG(t, x);
+  ITEMS.forEach(f => f(t));
+  drawFX(t, FMT.paper && t >= FMT.paper[0] && t < FMT.paper[1]);
+  CAM.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${rz.toFixed(2)}deg) scale(${s.toFixed(4)})`;
+  CAM.style.filter = 'none';
+  let fl = 0, fy = 860; HITS.forEach(h => { const d = t - h.t; if (d >= 0 && d < .5 && h.str * Math.exp(-d * 9) > fl) { fl = h.str * Math.exp(-d * 9); fy = h.y; } });
+  const fe = $('flash'); fe.style.opacity = 0;
+  fe.style.background = `radial-gradient(circle at 540px ${fy}px,rgba(255,255,255,.95) 0,rgba(255,180,186,.55) 260px,rgba(255,200,205,0) 760px)`;
+}
+Promise.all([document.fonts.ready, new Promise(r => document.readyState === 'complete' ? r() : window.addEventListener('load', r)), ...FIRE.map(im => im.decode().catch(() => 0)),
+  ...Object.values(CLIPIMG).flat().map(im => new Promise(r => { if (im.complete) r(); else { im.onload = r; im.onerror = r; } }))]).then(() => {   // after every script (add-ons) has loaded
+  FMT = FORMATS[D.format]();
+  // Any pill (word chips, answers, tags) wider than 680 px shrinks to fit, so long meanings never leave the safe zone.
+  document.querySelectorAll('.pill').forEach(e => { if (e.closest('.phone')) return; const w = e.offsetWidth; if (w > 680) e.style.fontSize = (parseFloat(getComputedStyle(e).fontSize) * 680 / w).toFixed(1) + 'px'; });
+  FXC = document.createElement('canvas'); FXC.width = 1080; FXC.height = 1920; FXC.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none'; CAM.appendChild(FXC); FX = FXC.getContext('2d');
+  ACC = accents(); window.ACCENTS = ACC; window.CUTS = [...WHIPS.map(w => w.t), ...ZOOMS]; window.DUR = FMT.dur; window.DROP = FMT.drop; window.EVENTS = EV.sort((a, b) => a.t - b.t);
+  window.seek = seek; window.ready = true;
+});

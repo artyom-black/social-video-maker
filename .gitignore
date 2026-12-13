@@ -1,0 +1,32 @@
+work/
+out/
+tools/
+pack/
+gate_out/
+__pycache__/
+*.pyc
+.venv-tts/
+apps/*/maker/v2/engine/extra.js
+games/*/maker/v2/engine/extra.js
+apps/*/maker/v2/music/
+games/*/maker/v2/music/
+
+# This repo is PUBLIC: pictures, sounds, music, fonts and videos are private and live in
+# social-video-agent/<product>/brand/ (copied in before each run). They can never be committed here.
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.svg
+*.mp3
+*.ogg
+*.wav
+*.m4a
+*.mp4
+*.webm
+*.ttf
+*.otf
+*.woff
+*.woff2
+*.zip

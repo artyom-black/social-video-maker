@@ -1,0 +1,160 @@
+name: I Love Kanji – add-on gate (agent's new formats)
+
+# The agent proposes a new video format by pushing ONE new folder apps/ilovekanji/maker/v2/formats_extra/<name>/ to a branch
+# agent/ilovekanji/<date>-<name>.
+# 1) test (no secrets): only that new folder may change; it is rendered on 3 kanji (N5, N4, N3) and checked.
+# 2) publish: the result (PASS/FAIL + 3 contact sheets) goes to social-video-agent/apps/ilovekanji/maker-output/logs/proposals/;
+#    on PASS the branch is merged into main. The new format is made only when the agent's recipe gives it a weight > 0.
+on:
+  push:
+    branches: ["agent/ilovekanji/**"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TZ: Asia/Yerevan
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    outputs:
+      name: ${{ steps.scope.outputs.name }}
+    env:
+      APP_DIR: ${{ github.workspace }}/app
+    steps:
+      - name: Free disk space (the runner's unused Android/.NET/Haskell/CodeQL tools, ~20 GB)
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift /usr/local/julia* || true
+          df -h / | tail -1
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Only one new add-on folder?
+        id: scope
+        run: |
+          git fetch -q origin main
+          CHANGED=$(git diff --name-status origin/main...HEAD)
+          echo "$CHANGED"
+          BAD=$(echo "$CHANGED" | awk '{print $1" "$NF}' | grep -vE '^A apps/ilovekanji/maker/v2/formats_extra/[a-z][a-z0-9_]{2,30}/(format\.js|lines\.py|README\.md)$' || true)
+          NAMES=$(echo "$CHANGED" | awk '{print $NF}' | sed -nE 's#^apps/ilovekanji/maker/v2/formats_extra/([^/]+)/.*#\1#p' | sort -u)
+          mkdir -p gate_out
+          if [ -n "$BAD" ] || [ "$(echo "$NAMES" | grep -c .)" != "1" ]; then
+            printf '# Gate: %s – FAIL ❌ (not merged)\n\n- **problem** only ONE new folder apps/ilovekanji/maker/v2/formats_extra/<name>/ with format.js, lines.py (and README.md) may be added; nothing else may change:\n```\n%s\n```\n' "${GITHUB_REF_NAME}" "$BAD" > gate_out/result.md
+            echo "name=" >> "$GITHUB_OUTPUT"; exit 1
+          fi
+          if git cat-file -e "origin/main:apps/ilovekanji/maker/v2/formats_extra/$NAMES" 2>/dev/null; then
+            printf '# Gate: %s – FAIL ❌ (not merged)\n\n- **problem** an add-on named %s already exists\n' "$NAMES" "$NAMES" > gate_out/result.md
+            echo "name=$NAMES" >> "$GITHUB_OUTPUT"; exit 1
+          fi
+          echo "name=$NAMES" >> "$GITHUB_OUTPUT"
+
+      - name: Get the app copy (read-only)
+        uses: actions/checkout@v4
+        with:
+          repository: artyom-black/social-kanji-app
+          token: ${{ secrets.APP_TOKEN }}
+          path: app
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Private pictures, sounds, music and fonts (agent repo apps/ilovekanji/brand)
+        uses: actions/checkout@v4
+        with:
+          repository: artyom-black/social-video-agent
+          token: ${{ secrets.SOCIAL_TOKEN }}
+          path: brand_src
+          sparse-checkout: apps/ilovekanji/brand
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Copy them in
+        run: cp -r brand_src/apps/ilovekanji/brand/. apps/ilovekanji/ && rm -rf brand_src
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: apps/ilovekanji/requirements.txt
+
+      - name: Packages
+        run: |
+          pip install -q -r apps/ilovekanji/requirements.txt
+          python -m playwright install --with-deps chromium > /dev/null
+          sudo apt-get install -y -qq ffmpeg fonts-noto-color-emoji > /dev/null
+
+      - name: Godot + virtual screen (records the real app for app formats, apps/ilovekanji/maker/v2/app_rec)
+        run: |
+          set -e
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglu1-mesa libxcursor1 libxinerama1 libxrandr2 libxi6 libasound2t64 libpulse0 fonts-noto-cjk > /dev/null
+          V="4.7.2-stable"; mkdir -p "$RUNNER_TEMP/godot" && cd "$RUNNER_TEMP/godot"
+          curl -sSfL -o g.zip "https://github.com/godotengine/godot/releases/download/${V}/Godot_v${V}_linux.x86_64.zip"
+          unzip -q g.zip && mv "Godot_v${V}_linux.x86_64" godot && chmod +x godot
+          echo "GODOT_BIN=$RUNNER_TEMP/godot/godot" >> "$GITHUB_ENV"
+          ./godot --headless --version
+
+      - name: Render and check the add-on (no secrets here)
+        run: python apps/ilovekanji/maker/v2/gate_test.py "${{ steps.scope.outputs.name }}" gate_out
+
+      - name: Keep the result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate_out
+          path: |
+            gate_out/result.md
+            gate_out/result.json
+            gate_out/*.jpg
+
+  publish:
+    needs: test
+    if: always() && needs.test.result != 'cancelled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: gate_out
+          path: gate_out
+        continue-on-error: true
+
+      - name: Result → agent inbox of proposals
+        env:
+          SOCIAL_TOKEN: ${{ secrets.SOCIAL_TOKEN }}
+        run: |
+          [ -f gate_out/result.md ] || printf '# Gate: %s – FAIL ❌ (not merged)\n\n- **problem** the test crashed before writing a result; see the Actions run\n' "${GITHUB_REF_NAME}" > gate_out/result.md
+          NAME="${{ needs.test.outputs.name }}"; [ -n "$NAME" ] || NAME=$(echo "${GITHUB_REF_NAME##*/}" | tr -c 'a-z0-9_\n-' '_')
+          D=$(date +%F)
+          git clone -q --depth 1 "https://x-access-token:${SOCIAL_TOKEN}@github.com/artyom-black/social-video-agent.git" agent
+          O=agent/apps/ilovekanji/maker-output/logs/proposals
+          mkdir -p "$O"
+          cp gate_out/result.md "$O/${D}_${NAME}.md"
+          for f in gate_out/*.jpg; do [ -f "$f" ] && cp "$f" "$O/${D}_$(basename "$f")"; done
+          cd agent
+          git config user.name "social-video-maker"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A apps/ilovekanji/maker-output/logs/proposals
+          git commit -q -m "gate: ${NAME} – ${{ needs.test.result == 'success' && 'PASS' || 'FAIL' }}" || exit 0
+          for i in 1 2 3; do git push -q origin HEAD:main && exit 0; git pull -q --rebase origin main; sleep 3; done
+
+      - name: PASS → merge into main
+        if: needs.test.result == 'success'
+        run: |
+          git config user.name "social-video-maker"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch -q origin main
+          git checkout -q -B gate-merge origin/main
+          git merge -q --no-ff "origin/${GITHUB_REF_NAME}" -m "Add-on format ${{ needs.test.outputs.name }} passed the gate (branch ${GITHUB_REF_NAME})"
+          git diff --name-only origin/main HEAD | grep -vE '^apps/ilovekanji/maker/v2/formats_extra/' && { echo "::error::merge would change files outside formats_extra"; exit 1; } || true
+          git push -q origin HEAD:main

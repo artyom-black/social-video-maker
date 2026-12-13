@@ -1,0 +1,176 @@
+[
+ {
+  "name": "review_C",
+  "format": "app_fix",
+  "level": "N5",
+  "kanji": "日",
+  "cta": "cta_5",
+  "hook": {
+   "id": "sample-review",
+   "say": "You learn kanji, and a week later they're gone?",
+   "screen": [
+    {
+     "text": "*GONE* BY FRIDAY?",
+     "at": ""
+    }
+   ]
+  },
+  "script": {
+   "structure": "C",
+   "feature": "review",
+   "problem": {
+    "screen": "LEARNED IT / MONDAY. / *GONE* BY FRIDAY?",
+    "say": "You learn kanji, and a week later they're gone?"
+   },
+   "reason": {
+    "screen": "YOU REVIEW / *TOO LATE*",
+    "say": "That's not your memory. You just review them too late."
+   },
+   "solution": [
+    {
+     "screen": "IT BRINGS EACH KANJI BACK / *RIGHT BEFORE* YOU FORGET",
+     "say": "I Love Kanji brings every kanji back right before you'd forget it."
+    },
+    {
+     "screen": "",
+     "say": "Five minutes a day, and they actually stay."
+    }
+   ]
+  },
+  "note": "round 5: app big (80% width), one headline, 24px gap"
+ },
+ {
+  "name": "radicals_A",
+  "format": "app_fix",
+  "level": "N5",
+  "kanji": "休",
+  "cta": "cta_2",
+  "hook": {
+   "id": "sample-radicals",
+   "say": "Every kanji looks like random lines to me.",
+   "screen": [
+    {
+     "text": "RANDOM LINES?",
+     "at": ""
+    }
+   ]
+  },
+  "script": {
+   "structure": "A",
+   "feature": "radicals",
+   "kanji": "休",
+   "story": {
+    "screen": "",
+    "say": "[mia] Every kanji looks like random lines to me."
+   },
+   "problem": {
+    "screen": "KANJI = / *RANDOM* / LINES?",
+    "say": "Same. Until I saw they're built from pieces."
+   },
+   "reason": {
+    "screen": "人 + 木 = *休*",
+    "say": "A person leaning on a tree. That's rest."
+   },
+   "solution": [
+    {
+     "screen": "BUILD EVERY KANJI / FROM *REAL RADICALS*",
+     "say": "Here you build them from real radicals, so every new one is just parts you already know."
+    }
+   ]
+  }
+ },
+ {
+  "name": "plan_B",
+  "format": "app_fix",
+  "level": "N5",
+  "kanji": "山",
+  "cta": "cta",
+  "hook": {
+   "id": "sample-plan",
+   "say": "No idea where to start with kanji?",
+   "screen": [
+    {
+     "text": "WHERE TO *START?*",
+     "at": ""
+    }
+   ]
+  },
+  "script": {
+   "structure": "B",
+   "feature": "plan",
+   "level": "N5",
+   "goal": "5",
+   "problem": {
+    "screen": "NO IDEA / WHERE TO / *START?*",
+    "say": "No idea where to start with kanji?"
+   },
+   "solution": [
+    {
+     "screen": "4 QUICK QUESTIONS",
+     "say": "Answer four quick questions."
+    },
+    {
+     "screen": "ALL OF N5 IN / *ABOUT 16 DAYS*",
+     "say": "It builds your plan, and tells you when you'll finish N5.",
+     "at": "plan_ready"
+    },
+    {
+     "screen": "DAY 1: / *5 NEW KANJI*",
+     "say": "Then it just tells you what to do today.",
+     "at": "home"
+    }
+   ]
+  }
+ },
+ {
+  "name": "kana_A",
+  "format": "app_fix",
+  "level": "N5",
+  "kanji": "人",
+  "cta": "cta_5",
+  "hook": {
+   "id": "sample-kana",
+   "say": "I wanted to read manga in Japanese.",
+   "screen": [
+    {
+     "text": "READ MANGA?",
+     "at": ""
+    }
+   ]
+  },
+  "script": {
+   "structure": "A",
+   "feature": "kana",
+   "kana": "ka",
+   "story": {
+    "screen": "",
+    "say": "[jake] I wanted to read manga in Japanese. Page one, I couldn't read a single word."
+   },
+   "problem": {
+    "screen": "CAN'T READ / *HIRAGANA* / YET?",
+    "say": "Everyone starts there."
+   },
+   "reason": {
+    "screen": "LOOKING ≠ / *WRITING*",
+    "say": "Staring at a chart won't make it stick. Writing it will."
+   },
+   "solution": [
+    {
+     "screen": "HEAR IT.",
+     "say": "Hear it.",
+     "at": "sound"
+    },
+    {
+     "screen": "TRACE IT.",
+     "say": "Trace it.",
+     "at": "trace"
+    },
+    {
+     "screen": "WRITE IT / *FROM MEMORY*",
+     "say": "Then write it from memory. That's how it sticks.",
+     "at": "memory"
+    }
+   ]
+  }
+ }
+]
