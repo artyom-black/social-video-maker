@@ -16,5 +16,5 @@ Each product has its own workflows (`.github/workflows/<product>-daily.yml`, `<p
 This repo holds **code only**. The products' pictures, sounds, music and fonts are private and are copied in before each run;
 the apps and games themselves are private repos read with a read-only token.
 
-**Secrets** (Settings → Secrets and variables → Actions): `PRODUCTS_READ_TOKEN` (read-only: the private app and game repos),
+**Secrets** (Settings → Secrets and variables → Actions): `PRODUCTS_READ_TOKEN` (read-only: the original app and game repos – i-love-kanji, horde-hunter, tintora-sort),
 `AGENT_WRITE_TOKEN` (read and write: the private agent repo – plans in, logs out, private assets).

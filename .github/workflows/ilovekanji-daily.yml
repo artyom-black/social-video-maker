@@ -66,10 +66,10 @@ jobs:
           AGENT_WRITE_TOKEN: ${{ secrets.AGENT_WRITE_TOKEN }}
           PRODUCTS_READ_TOKEN: ${{ secrets.PRODUCTS_READ_TOKEN }}
         run: |
-          # PRODUCTS_READ_TOKEN = read-only, the product repos (social-kanji-app, ...)
+          # PRODUCTS_READ_TOKEN = read-only, the product repos (i-love-kanji, horde-hunter, tintora-sort)
           # AGENT_WRITE_TOKEN   = read and write, social-video-agent only
           ok=1
-          [ -n "$PRODUCTS_READ_TOKEN" ] || { echo "::error::Secret PRODUCTS_READ_TOKEN (read-only, social-kanji-app) is missing."; ok=0; }
+          [ -n "$PRODUCTS_READ_TOKEN" ] || { echo "::error::Secret PRODUCTS_READ_TOKEN (read-only, i-love-kanji) is missing."; ok=0; }
           [ -n "$AGENT_WRITE_TOKEN" ] || { echo "::error::Secret AGENT_WRITE_TOKEN (read and write, social-video-agent) is missing."; ok=0; }
           [ $ok = 1 ]
 
@@ -85,7 +85,7 @@ jobs:
       - name: Get the app copy (read-only)
         uses: actions/checkout@v4
         with:
-          repository: artyom-black/social-kanji-app
+          repository: artyom-black/i-love-kanji
           token: ${{ secrets.PRODUCTS_READ_TOKEN }}
           path: app
           fetch-depth: 1
