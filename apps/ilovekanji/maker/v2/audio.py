@@ -173,7 +173,11 @@ def mix(E, D, out_wav):
         elif e["type"] == "clip":           # real app footage: the app's own sounds (taps, answers, native words)
             c = (D.get("clips") or {}).get(e["name"], {})
             if c.get("wav"):
-                v = decode(c["wav"]); v = v[int(max(0, e.get("from", 0)) * SR):] * e.get("gain", 0.9); place(fx, np.stack([v, v], 1), e["t"])
+                v = decode(c["wav"]); v = v[int(max(0, e.get("from", 0)) * SR):] * e.get("gain", 0.9)
+                if e.get("dur"):              # the video cuts away: the clip's sound stops there (short fade)
+                    v = v[:int(e["dur"] * SR)].copy(); f = min(len(v), int(.08 * SR))
+                    if f: v[-f:] *= np.linspace(1, 0, f)
+                place(fx, np.stack([v, v], 1), e["t"])
         elif e["type"] == "file":           # the app's own sound files (fire whoosh, streak chime)
             v = decode(os.path.join(ENGINE, e["path"])) * e.get("gain", 1.0); place(fx, np.stack([v, v], 1), e["t"])
         else:
