@@ -20,8 +20,18 @@ SOUND = "Keep the video's own sound (music and voice are already mixed in)."
 FILE_LABEL = {}
 # A video that fails twice (two kanji) gets a third try in a dependable format, so the day still has 5 videos
 # (owner, 2026-12-06: the "was a picture" slot failed every day and the day had only 4).
-FALLBACKS = ["app_fix", "kanji_toons", "drawing"]
-FIELDS = ["date", "slot", "file", "format", "level", "kanji", "hook", "status", "duration", "checks"]
+FALLBACKS = ["hook_story", "app_fix", "kanji_toons", "drawing"]
+def _scene(v):
+    """Which scene/script the video used (so the agent can compare scenes): the add-on's script() if it has one."""
+    try:
+        import extras
+        m = extras.discover().get(v["format"])
+        return (m.script(v) or {}).get("scene", "") if m is not None and hasattr(m, "script") else ""
+    except Exception:
+        return ""
+
+
+FIELDS = ["date", "slot", "file", "format", "level", "kanji", "hook", "status", "duration", "checks", "scene", "track"]
 
 
 def voice():
@@ -81,7 +91,8 @@ def main():
         if rep["still"]: log.append(("warn", f"video {slot}: little movement at " + ", ".join(rep["still"])))
         status = "ok" if not problems else "failed"
         rows.append({"date": str(date), "slot": slot, "file": name + ".mp4", "format": v["format"], "level": v["level"], "kanji": v["kanji"], "hook": v["hook"]["id"],
-                     "status": status, "duration": f"{rep['duration']:.1f}", "checks": "; ".join(problems) or "all passed"})
+                     "status": status, "duration": f"{rep['duration']:.1f}", "checks": "; ".join(problems) or "all passed",
+                     "scene": _scene(v), "track": v.get("track", "")})
         if problems:
             log.append(("error" if attempt == 2 else "warn", f"video {slot} {name} failed the checks, not published: " + "; ".join(problems)
                         + (" – remaking it with another kanji" if not attempt else " – trying a dependable format" if attempt == 1 else "")))

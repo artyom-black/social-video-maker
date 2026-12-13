@@ -152,10 +152,17 @@ def mix(E, D, out_wav):
             if s is not None: place(fx, s, e["t"] - (0.5 if e["type"] == "drop" else 0))
     d = os.path.dirname(os.path.abspath(out_wav)); base = os.path.basename(out_wav)
     mp = os.path.join(d, base + ".mus.wav")
+    # Sound is part of the edit (owner 2026-12-13): if the song has a real drop, start it so the drop lands exactly on the
+    # video's payoff (drop = the moment the app appears); just before it the music dips (a breath of tension).
+    start = D["music_start"]
+    sd = D.get("music_drop")
+    if sd and drop > 1 and sd - drop >= 0: start = sd - drop
+    E["music_start_used"] = round(float(start), 3)
+    dip = f"*if(between(t,{max(0, drop - .5):.3f},{drop - .02:.3f}),0.25,1)" if drop > 1 else ""
     fc = (f"[0:a]aformat=sample_rates={SR}:channel_layouts=stereo,afade=t=in:d=0.08,afade=t=out:st={dur - 1.0:.2f}:d=1.0,asplit=2[m1][m2];"
-          f"[m1]lowpass=f=1300,volume='if(lt(t,{drop:.3f}),1.0,0)':eval=frame[lp];[m2]volume='if(lt(t,{drop:.3f}),0,1.0)':eval=frame[full];"
+          f"[m1]lowpass=f=1300,volume='if(lt(t,{drop:.3f}),1.0,0){dip}':eval=frame[lp];[m2]volume='if(lt(t,{drop:.3f}),0,1.0)':eval=frame[full];"
           f"[lp][full]amix=inputs=2:normalize=0[a]")
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{D['music_start']:.3f}", "-t", f"{dur:.3f}", "-i", D["music"], "-filter_complex", fc, "-map", "[a]", "-ar", str(SR), "-ac", "2", mp], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", D["music"], "-filter_complex", fc, "-map", "[a]", "-ar", str(SR), "-ac", "2", mp], check=True)
     with wave.open(mp) as w: mus = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32).reshape(-1, 2) / 32768
     mus = np.vstack([mus, np.zeros((max(0, N - len(mus)), 2))])[:N]
     # ducking from the known voice lines: fade down BEFORE each line, hold 30 %, glide back up after

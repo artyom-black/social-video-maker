@@ -26,7 +26,8 @@ AVOID = ["death", "die", "dead", "corpse", "kill", "murder", "rape", "suicide", 
 
 
 def tracks():
-    return sorted(f for f in os.listdir(C.MUSIC) if f.endswith(".mp3"))
+    # every song the owner puts in brand/maker/v2/music/ (mp3, wav, m4a, ogg, flac)
+    return sorted(f for f in os.listdir(C.MUSIC) if f.lower().endswith((".mp3", ".wav", ".m4a", ".ogg", ".flac")))
 
 
 def clean(k):

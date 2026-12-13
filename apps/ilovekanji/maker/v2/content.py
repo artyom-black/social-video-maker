@@ -201,6 +201,23 @@ def beat(track):
     return float(B), float(start), float(60 / period)
 
 
+def song_drop(track, B=None):
+    """The song's DROP: the moment its energy jumps the most (quiet build → full beat), searched between 8 s and the last
+    14 s, snapped to the beat. The mixer lines it up with the video's payoff (the app appears on the drop). None if flat."""
+    y = _pcm(track, 8000); hop = 800                                  # 0.1 s frames
+    e = np.array([np.sqrt(np.mean(y[i:i + hop] ** 2)) for i in range(0, len(y) - hop, hop)])
+    if len(e) < 300: return None
+    k = 20                                                             # compare 2 s after vs 2 s before
+    rise = np.array([e[i:i + k].mean() / (e[i - k:i].mean() + 1e-4) for i in range(k, len(e) - k)])
+    lo, hi = 80 - k, len(e) - 140 - k
+    if hi <= lo: return None
+    i = int(np.argmax(rise[lo:hi])) + lo
+    if rise[i] < 1.35: return None                                      # no real drop in this song
+    t = (i + k) * hop / 8000
+    if B: t = round(t / B) * B
+    return float(t)
+
+
 def dur(p):
     return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", p], capture_output=True, text=True).stdout)
 
@@ -221,11 +238,11 @@ def _spoken_text(text):
 def build(v, lines, voice_dir):
     """Engine DATA for one planned video."""
     fmt, k = v["format"], v["kanji"]; e = E(k); rng = random.Random(k)
-    track = os.path.join(MUSIC, v["track"]); B, start, bpm = beat(track)
+    track = os.path.join(MUSIC, v["track"]); B, start, bpm = beat(track); sdrop = song_drop(track, B)
     d = {"format": fmt, "B": B, "kanji": k, "level": e["level"], "meaning": short_meaning(e), "strokes": db()["strokes"][k],
          "word": word_of(e), "example": example_of(e) or {"jp": word_of(e)["jp"], "reading": word_of(e)["reading"], "meaning": word_of(e)["meaning"]},
          "app": "app_study.png", "audio": os.path.join(APP, "assets", "audio", e["anchor_audio_file"]), "music": track,
-         "music_start": start, "bpm": bpm, "voice_dir": os.path.abspath(voice_dir), "lines": {i: _spoken_text(t) for i, t in lines.items()},
+         "music_start": start, "music_drop": sdrop, "bpm": bpm, "voice_dir": os.path.abspath(voice_dir), "lines": {i: _spoken_text(t) for i, t in lines.items()},
          "speakers": {i: _speaker(t) for i, t in lines.items()},
          "vo": {i: dur(os.path.join(voice_dir, i + ".wav")) for i in lines}}
     d["native_dur"] = dur(d["audio"])
