@@ -62,7 +62,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: artyom-black/social-kanji-app
-          token: ${{ secrets.APP_TOKEN }}
+          token: ${{ secrets.PRODUCTS_READ_TOKEN }}
           path: app
           fetch-depth: 1
           persist-credentials: false
@@ -71,7 +71,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: artyom-black/social-video-agent
-          token: ${{ secrets.SOCIAL_TOKEN }}
+          token: ${{ secrets.AGENT_WRITE_TOKEN }}
           path: brand_src
           sparse-checkout: apps/ilovekanji/brand
           fetch-depth: 1
@@ -133,12 +133,12 @@ jobs:
 
       - name: Result → agent inbox of proposals
         env:
-          SOCIAL_TOKEN: ${{ secrets.SOCIAL_TOKEN }}
+          AGENT_WRITE_TOKEN: ${{ secrets.AGENT_WRITE_TOKEN }}
         run: |
           [ -f gate_out/result.md ] || printf '# Gate: %s – FAIL ❌ (not merged)\n\n- **problem** the test crashed before writing a result; see the Actions run\n' "${GITHUB_REF_NAME}" > gate_out/result.md
           NAME="${{ needs.test.outputs.name }}"; [ -n "$NAME" ] || NAME=$(echo "${GITHUB_REF_NAME##*/}" | tr -c 'a-z0-9_\n-' '_')
           D=$(date +%F)
-          git clone -q --depth 1 "https://x-access-token:${SOCIAL_TOKEN}@github.com/artyom-black/social-video-agent.git" agent
+          git clone -q --depth 1 "https://x-access-token:${AGENT_WRITE_TOKEN}@github.com/artyom-black/social-video-agent.git" agent
           O=agent/apps/ilovekanji/maker-output/logs/proposals
           mkdir -p "$O"
           cp gate_out/result.md "$O/${D}_${NAME}.md"

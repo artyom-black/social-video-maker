@@ -63,14 +63,14 @@ jobs:
     steps:
       - name: Check the token secrets
         env:
-          SOCIAL_TOKEN: ${{ secrets.SOCIAL_TOKEN }}
-          APP_TOKEN: ${{ secrets.APP_TOKEN }}
+          AGENT_WRITE_TOKEN: ${{ secrets.AGENT_WRITE_TOKEN }}
+          PRODUCTS_READ_TOKEN: ${{ secrets.PRODUCTS_READ_TOKEN }}
         run: |
-          # APP_TOKEN    = read-only, the product repos (social-kanji-app, ...)
-          # SOCIAL_TOKEN = read and write, social-video-agent only
+          # PRODUCTS_READ_TOKEN = read-only, the product repos (social-kanji-app, ...)
+          # AGENT_WRITE_TOKEN   = read and write, social-video-agent only
           ok=1
-          [ -n "$APP_TOKEN" ] || { echo "::error::Secret APP_TOKEN (read-only, social-kanji-app) is missing."; ok=0; }
-          [ -n "$SOCIAL_TOKEN" ] || { echo "::error::Secret SOCIAL_TOKEN (read and write, social-video-agent) is missing."; ok=0; }
+          [ -n "$PRODUCTS_READ_TOKEN" ] || { echo "::error::Secret PRODUCTS_READ_TOKEN (read-only, social-kanji-app) is missing."; ok=0; }
+          [ -n "$AGENT_WRITE_TOKEN" ] || { echo "::error::Secret AGENT_WRITE_TOKEN (read and write, social-video-agent) is missing."; ok=0; }
           [ $ok = 1 ]
 
       - name: Free disk space (the runner's unused Android/.NET/Haskell/CodeQL tools, ~20 GB)
@@ -86,15 +86,15 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: artyom-black/social-kanji-app
-          token: ${{ secrets.APP_TOKEN }}
+          token: ${{ secrets.PRODUCTS_READ_TOKEN }}
           path: app
           fetch-depth: 1
 
       - name: Get the agent repo
         env:
-          SOCIAL_TOKEN: ${{ secrets.SOCIAL_TOKEN }}
+          AGENT_WRITE_TOKEN: ${{ secrets.AGENT_WRITE_TOKEN }}
         run: |
-          URL="https://x-access-token:${SOCIAL_TOKEN}@github.com/artyom-black/social-video-agent.git"
+          URL="https://x-access-token:${AGENT_WRITE_TOKEN}@github.com/artyom-black/social-video-agent.git"
           if ! git clone --depth 1 "$URL" agent 2>/dev/null || [ -z "$(git -C agent rev-parse --verify -q HEAD)" ]; then
             rm -rf agent && mkdir agent && git -C agent init -q -b main && git -C agent remote add origin "$URL"
             echo "agent repo is empty, starting it"
