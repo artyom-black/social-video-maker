@@ -1,4 +1,4 @@
-// Horde Hunter videos: real gameplay, full screen, with the proven hyper-casual game-ad edit on top
+// Horde Hunter videos: the game's real landscape screen (HUD included) inside the vertical reel, with the proven hyper-casual game-ad edit
 // (meme headline in frame 1, live kill counter, punches on the big moments, split screens, a store ending).
 // One idea = D.edit, a list of segments (see games/hordehunter/README.md). Runs inside the shared engine
 // (apps/ilovekanji/maker/v2/engine): mk, T, add, ev, hit, say, VO, P, eo, ex, spring, clamp, lerp, CLIPIMG.
