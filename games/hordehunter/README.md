@@ -9,7 +9,7 @@ comment bait), the narrator **voice C** (the same voice as I Love Kanji), a song
 social-video-agent games/hordehunter/ideas/week.json   35 ideas = 7 days × 5 (or ideas/<date>.json for one day)
         ↓  02:07 Yerevan (Cloudflare timer → hordehunter-daily.yml)
 maker/rec/record.gd   the bot plays a shot (hero, gun, pet, chapter, swarms, boss, air strike, max build…)
-maker/hh.js           the edit: headline, live kill counter / timer / health bar, split screen, quick cuts, ending
+maker/video_edit.js   the edit: headline, live kill counter / timer / health bar, split screen, quick cuts, ending
 maker/daily.py        voice C + music + checks (safe zone, overlap, hook text in frame 1, voice over music)
         ↓
 Release hordehunter-videos-<date> / hordehunter-today  →  social-video-poster games/hordehunter (11/15/19/21 Yerevan)
@@ -24,7 +24,7 @@ below it. Split screens stack two game screens. The ending is the icon, the name
 | File | What it does |
 |---|---|
 | `maker/daily.py` | the day's run (same outputs as I Love Kanji, so the poster needs nothing special) |
-| `maker/hh.js` | the video format for the game (runs in the shared engine `apps/ilovekanji/maker/v2/engine`) |
+| `maker/video_edit.js` | the video format for the game (runs in the shared engine `apps/ilovekanji/maker/v2/engine`) |
 | `maker/rec/record.py` | films one shot: Godot Movie Maker on a virtual screen, the game's own landscape screen 1280×720 with its HUD, 30 fps, game sounds |
 | `maker/rec/record.gd` | the bot (copied into the temporary game copy only, never into the game repo) |
 | `.github/workflows/hordehunter-daily.yml` | the daily run (Releases) |

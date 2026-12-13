@@ -114,11 +114,11 @@ def make(idea, slot, track, say_fn, date):
     lines = {f"hh{slot}_{k}": t for k, t in idea["lines"].items()}
     vdir = os.path.join(work, "voice"); video.write_voice(lines, vdir, say_fn)
     edit = json.loads(json.dumps(idea["edit"]).replace('"say": "', f'"say": "hh{slot}_'))
-    D = {"format": "hh", **song(track), "voice_dir": os.path.abspath(vdir),
+    D = {"format": "hordehunter", **song(track), "voice_dir": os.path.abspath(vdir),
          "lines": {i: C._spoken_text(t) for i, t in lines.items()}, "speakers": {i: C._speaker(t) for i, t in lines.items()},
          "vo": {i: C.dur(os.path.join(vdir, i + ".wav")) for i in lines}, "clips": clips, "edit": edit,
          "hook": idea.get("hook_text", ""), "hookUntil": idea.get("hook_until", 2.2), "timerBase": idea.get("timer_base", 0),
-         "icon": os.path.abspath(os.path.join(GAME, "icon.png")), "video_js": os.path.join(HERE, "hh.js"),
+         "icon": os.path.abspath(os.path.join(GAME, "icon.png")), "video_js": os.path.join(HERE, "video_edit.js"),
          "audio": "", "native_dur": 0}
     json.dump(D, open(os.path.join(work, "data.json"), "w"), ensure_ascii=False)
     rep = video.render(D, mp4, work, cover_jpg=mp4.replace(".mp4", "_cover.jpg"), cover_t=idea.get("cover_t", 1.0))

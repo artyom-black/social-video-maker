@@ -166,7 +166,7 @@
     ev(t0 + .05, 'whoosh', { dir: 1 }); ev(t0 + .5, 'pop');
   };
 
-  FORMATS.hh = () => {
+  FORMATS.hordehunter = () => {
     let t = 0, drop = null;
     const segs = D.edit || [];
     segs.forEach((s, i) => {
