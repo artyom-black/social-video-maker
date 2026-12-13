@@ -31,6 +31,44 @@ def _scene(v):
         return ""
 
 
+def studio_videos(date, R):
+    """The videos Claude wrote for this date (agent repo apps/ilovekanji/videos/<date>/<n>/: video.js + script.json),
+    in folder order. Returns (videos, problems). Each becomes a claude_video the maker only renders and checks."""
+    import content as C
+    base = os.path.join(AGENT, "videos", str(date)) if AGENT else ""
+    vids, probs = [], []
+    if not base or not os.path.isdir(base): return vids, probs
+    T = planner.tracks()
+    for n, name in enumerate(sorted((x for x in os.listdir(base) if os.path.isdir(os.path.join(base, x))), key=lambda x: (len(x), x)), 1):
+        d = os.path.join(base, name)
+        try:
+            if not os.path.exists(os.path.join(d, "video.js")): raise ValueError("video.js missing")
+            s = json.load(open(os.path.join(d, "script.json"), encoding="utf-8"))
+            k = s.get("kanji") if s.get("kanji") in C.db()["by"] else "休"
+            tr = s.get("track") if s.get("track") in T else (T[0] if T else "")
+            if s.get("track") and s.get("track") not in T: probs.append(f"video {name}: song '{s.get('track')}' not in the music folder – using {tr}")
+            cta = s.get("cta") if isinstance(s.get("cta"), str) and recipes.cta_ok(s["cta"]) else None
+            if s.get("cta") and not cta: probs.append(f"video {name}: closing line must name 'I Love Kanji' and 'Google Play' or 'link in bio' – using the default")
+            v = {"format": "claude_video", "video_dir": d, "video": s, "level": C.E(k)["level"], "kanji": k, "track": tr,
+                 "ending": "short", "cta": "cta", "logo": "slam", "seed": n,
+                 "hook": {"id": str(s.get("id") or f"cv-{date}-{name}")[:60], "say": "", "screen": []}}
+            if cta: v["cta_text"] = cta
+            if isinstance(s.get("hashtags"), dict): v["hashtags"] = s["hashtags"]
+            vids.append(v)
+        except Exception as ex:
+            probs.append(f"video {name}: can't be read ({ex}) – skipped")
+    return vids, probs
+
+
+def studio_mode():
+    """'studio' (since 2026-12-13): only Claude's videos, never templates. 'templates': the old planner (owner's choice).
+    Set in the agent repo: apps/ilovekanji/agent/maker_mode.json {"mode": "studio"}."""
+    try:
+        return json.load(open(os.path.join(AGENT, "agent", "maker_mode.json"))).get("mode", "studio") != "templates"
+    except Exception:
+        return True
+
+
 FIELDS = ["date", "slot", "file", "format", "level", "kanji", "hook", "status", "duration", "checks", "scene", "track"]
 
 
@@ -50,9 +88,15 @@ def main():
     logs = os.path.join(AGENT, "maker-output", "logs") if AGENT else os.path.join(OUT, "logs")
     hist = os.path.join(logs, "made_v2.csv")
     R, rerrs = recipes.load(AGENT)
-    plan = planner.for_date(date, R, hist)
-    n = int(os.environ.get("MAKE_COUNT") or len(plan)); plan = plan[:n]
     log, made, rows, blocks = [], [], [], []
+    if studio_mode():
+        plan, sprob = studio_videos(date, R)
+        for p in sprob: log.append(("error", "studio: " + p))
+        if not plan: log.append(("error", f"studio: no videos from Claude for {date} (agent repo apps/ilovekanji/videos/{date}/) – no videos today"))
+        R.pop("_plan_errors", None)
+    else:
+        plan = planner.for_date(date, R, hist)
+    n = int(os.environ.get("MAKE_COUNT") or len(plan)); plan = plan[:n]
     used_caps = set()   # every caption once per day (the poster skips a repeated caption as "already posted")
     for e in rerrs: log.append(("error", "recipe: " + e))
     for e in R.get("_plan_errors", []): log.append(("warn" if e.startswith("no daily plan") else "error", "plan: " + e))
@@ -63,7 +107,9 @@ def main():
     queue = [(slot, v, 0) for slot, v in enumerate(plan, 1)]
 
     def retry(slot, v, attempt):
-        """1st failure: same format, another kanji. 2nd failure: a dependable format. 3rd: the slot stays empty."""
+        """1st failure: same format, another kanji. 2nd failure: a dependable format. 3rd: the slot stays empty.
+        Claude's own videos are never remade in a template: a failed one is simply not published (reason in the log)."""
+        if v["format"] == "claude_video": return
         if attempt == 0:
             w = planner.replace_kanji(v, hist, taken); taken.add(w["kanji"]); queue.insert(0, (slot, w, 1))
         elif attempt == 1:
@@ -87,7 +133,7 @@ def main():
                 log.append(("error", "Voice C is down: no videos today (never a different voice).")); break
             retry(slot, v, attempt)
             continue
-        problems = rep["errors"][:2] + [f"text outside the safe zone: {s}" for s in rep["safe_zone"]] + [f"text covers the app: {s}" for s in rep.get("over_app", [])]
+        problems = rep["errors"][:2] + [f"text outside the safe zone: {s}" for s in rep["safe_zone"]] + [f"text covers the app: {s}" for s in rep.get("over_app", [])] + [f"overlap: {s}" for s in rep.get("overlap", [])]
         if rep["still"]: log.append(("warn", f"video {slot}: little movement at " + ", ".join(rep["still"])))
         status = "ok" if not problems else "failed"
         rows.append({"date": str(date), "slot": slot, "file": name + ".mp4", "format": v["format"], "level": v["level"], "kanji": v["kanji"], "hook": v["hook"]["id"],
@@ -95,7 +141,7 @@ def main():
                      "scene": _scene(v), "track": v.get("track", "")})
         if problems:
             log.append(("error" if attempt == 2 else "warn", f"video {slot} {name} failed the checks, not published: " + "; ".join(problems)
-                        + (" – remaking it with another kanji" if not attempt else " – trying a dependable format" if attempt == 1 else "")))
+                        + ("" if v["format"] == "claude_video" else " – remaking it with another kanji" if not attempt else " – trying a dependable format" if attempt == 1 else "")))
             for f in (mp4, mp4.replace(".mp4", "_cover.jpg")):
                 if os.path.exists(f): os.remove(f)
             retry(slot, v, attempt)
@@ -121,7 +167,7 @@ def main():
     with open(os.path.join(logs, "runs", f"{date}.md"), "w", encoding="utf-8") as f:
         f.write(f"# Maker run {date} (v2)\n\nMade {len(made)} of {n} videos in {(time.time() - t0) / 60:.1f} min.\n\n")
         f.writelines(f"- **{l}** {m}\n" if l != "info" else f"- {m}\n" for l, m in log)
-    json.dump({"date": str(date), "made": len(made), "wanted": n, "errors": len(errs)}, open(os.path.join(OUT, "summary.json"), "w"))
+    json.dump({"date": str(date), "made": len(made), "wanted": max(n, 1), "errors": len(errs)}, open(os.path.join(OUT, "summary.json"), "w"))
     print(f"done: {len(made)}/{n} videos in {(time.time() - t0) / 60:.1f} min")
 
 

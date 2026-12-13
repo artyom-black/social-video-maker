@@ -49,6 +49,7 @@ def main(name, out):
             p = [f"{L} {k}: page error: {e}" for e in rep["errors"][:3]]
             p += [f"{L} {k}: text outside the safe zone: {s}" for s in rep["safe_zone"]]
             p += [f"{L} {k}: text covers the app: {s}" for s in rep.get("over_app", [])]
+            p += [f"{L} {k}: overlap: {s}" for s in rep.get("overlap", [])]
             if not 8 <= rep["duration"] <= 40: p.append(f"{L} {k}: duration {rep['duration']:.1f}s (must be 8–40 s)")
             if not rep.get("first_frame_text"): p.append(f"{L} {k}: no hook text on the first frame (the hook must be readable at 0.0 s)")
             long_still = [s for s in rep["still"] if float(s.split("-")[1].rstrip("s")) - float(s.split("-")[0]) > 3.0]

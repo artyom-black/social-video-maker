@@ -75,6 +75,16 @@ function appScreen(name, t0, t1, { from = 0, rate = 1, sound = true, gain = .9, 
   return { e, at: m => t0 + (clipMoment(name, m) - from) / rate };
 }
 
+// Text for videos that build their own look (Claude's videos): one line that SHRINKS to fit its width (never wraps,
+// never leaves the safe zone). txt(html, {w, size, color, weight, css}) -> element with class "txt" (checked by the maker).
+function txt(html, { w = 760, size = 80, color = INK, weight = 900, css = '', font = '"Inter Display"' } = {}) {
+  const e = mk(html, 'txt', CAM, `width:${w}px;text-align:center;white-space:nowrap;font:${weight} ${size}px ${font};letter-spacing:-.03em;line-height:1.05;color:${color};${css}`);
+  e.dataset.z = 200;
+  const fit = () => { let f = size; while (e.scrollWidth > w + 1 && f > 20) { f -= 2; e.style.fontSize = f + 'px'; } };
+  fit(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+  return e;
+}
+
 class Slam {
   constructor(html, { y = 900, size = 220, maxW = 640, color = INK, jp = false, weight = 900, ls, parent = CAM, shadow = true } = {}) {
     this.e = mk(`<span class="in">${html}</span>`, 'slam', parent); this.e.dataset.z = 160;
@@ -423,6 +433,7 @@ function drawFX(t, paperOn) {
 }
 let ACC = null, GUESS = [];
 function accents() {      // step zooms / pans on the beat wherever nothing else is happening
+  if (FMT.raw) return [];   // a video that runs its own camera (Claude's videos: return { raw: true })
   const busy = [...HITS.map(h => h.t), ...WHIPS.map(w => w.t), ...ZOOMS];
   const out = []; let k = 0;
   for (let t = Math.max(B, .9); t < FMT.dur - .6; t += Math.max(B * 2, .9)) {
@@ -437,7 +448,7 @@ function seek(t) {
   // continuous slow push within each section, reset at every cut
   const cuts = [0, ...WHIPS.map(w => w.t), ...ZOOMS].sort((a, b) => a - b); let a0 = 0, b0 = FMT.dur;
   for (const cc of cuts) { if (cc <= t) a0 = cc; else { b0 = cc; break; } }
-  s *= 1 + .025 * eio(P(t, a0, b0));
+  if (!FMT.raw) s *= 1 + .025 * eio(P(t, a0, b0));
   // accents: quick eased step (in .2 s) that stays until the next cut
   ACC.forEach(A => { if (A.t > t || A.t < a0) return; const q = ex(P(t, A.t, A.t + .22));
     if (A.kind === 0) s *= 1 + .025 * q; else if (A.kind === 1) { x += 18 * q; rz += 1.0 * q; } else if (A.kind === 2) s *= 1 + .02 * q; else { x -= 18 * q; rz -= 1.0 * q; } });
@@ -445,7 +456,7 @@ function seek(t) {
   HITS.forEach(h => { const d = t - h.t; if (d >= 0 && d < .6) s *= 1 + .06 * h.str * Math.exp(-d * 9) * Math.sin(Math.min(d * 24, Math.PI / 2)); });
   WHIPS.forEach(w => { const d = t - w.t; if (d > -.1 && d < .13) { if (d < 0) x += -w.dir * eo((d + .1) / .1) * 1100; else x += w.dir * (1 - eo(d / .13)) * 1100; } });
   ZOOMS.forEach(zc => { const d = t - zc; if (d > -.12 && d < .16) { if (d < 0) s *= 1 + Math.pow((d + .12) / .12, 2) * .7; else s *= 1 - (1 - eo(d / .16)) * .3; } });
-  drawBG(t, x);
+  if (FMT.bg === false) BG.clearRect(0, 0, 1080, 1920); else drawBG(t, x);   // { bg: false }: the video paints its own world
   ITEMS.forEach(f => f(t));
   drawFX(t, FMT.paper && t >= FMT.paper[0] && t < FMT.paper[1]);
   CAM.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${rz.toFixed(2)}deg) scale(${s.toFixed(4)})`;

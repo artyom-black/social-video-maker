@@ -201,7 +201,30 @@ def beat(track):
     return float(B), float(start), float(60 / period)
 
 
-def song_drop(track, B=None):
+def _sec(x):
+    """'1:05' / '65' / 65 -> 65.0 seconds."""
+    if isinstance(x, (int, float)): return float(x)
+    x = str(x).strip()
+    if ":" in x: m, s_ = x.split(":", 1); return int(m) * 60 + float(s_)
+    return float(x)
+
+
+def song_settings(track):
+    """The owner's notes for one song from music.json in the music folder (brand/maker/v2/music/music.json):
+    {"Song.mp3": {"from": "0:45", "to": "1:20", "gain_db": 0}} – use only that part of the song; gain_db nudges its loudness.
+    Returns (range or None, gain_db)."""
+    p = os.path.join(MUSIC, "music.json")
+    try:
+        cfg = json.load(open(p, encoding="utf-8")) if os.path.exists(p) else {}
+        e = cfg.get(os.path.basename(track)) or {}
+        rng = (_sec(e["from"]), _sec(e["to"])) if e.get("from") is not None and e.get("to") is not None else None
+        if rng and rng[1] - rng[0] < 3: rng = None
+        return rng, max(-6.0, min(6.0, float(e.get("gain_db") or 0)))
+    except Exception:
+        return None, 0.0
+
+
+def song_drop(track, B=None, rng=None):
     """The song's DROP: the moment its energy jumps the most (quiet build → full beat), searched between 8 s and the last
     14 s, snapped to the beat. The mixer lines it up with the video's payoff (the app appears on the drop). None if flat."""
     y = _pcm(track, 8000); hop = 800                                  # 0.1 s frames
@@ -210,6 +233,7 @@ def song_drop(track, B=None):
     k = 20                                                             # compare 2 s after vs 2 s before
     rise = np.array([e[i:i + k].mean() / (e[i - k:i].mean() + 1e-4) for i in range(k, len(e) - k)])
     lo, hi = 80 - k, len(e) - 140 - k
+    if rng: lo, hi = max(0, int(rng[0] * 10) - k + 10), min(len(rise), int(rng[1] * 10) - k - 30)   # inside the owner's part
     if hi <= lo: return None
     i = int(np.argmax(rise[lo:hi])) + lo
     if rise[i] < 1.35: return None                                      # no real drop in this song
@@ -238,11 +262,14 @@ def _spoken_text(text):
 def build(v, lines, voice_dir):
     """Engine DATA for one planned video."""
     fmt, k = v["format"], v["kanji"]; e = E(k); rng = random.Random(k)
-    track = os.path.join(MUSIC, v["track"]); B, start, bpm = beat(track); sdrop = song_drop(track, B)
+    track = os.path.join(MUSIC, v["track"]); B, start, bpm = beat(track)
+    mrange, gdb = song_settings(track)
+    if mrange: start = mrange[0]
+    sdrop = song_drop(track, B, mrange)
     d = {"format": fmt, "B": B, "kanji": k, "level": e["level"], "meaning": short_meaning(e), "strokes": db()["strokes"][k],
          "word": word_of(e), "example": example_of(e) or {"jp": word_of(e)["jp"], "reading": word_of(e)["reading"], "meaning": word_of(e)["meaning"]},
          "app": "app_study.png", "audio": os.path.join(APP, "assets", "audio", e["anchor_audio_file"]), "music": track,
-         "music_start": start, "music_drop": sdrop, "bpm": bpm, "voice_dir": os.path.abspath(voice_dir), "lines": {i: _spoken_text(t) for i, t in lines.items()},
+         "music_start": start, "music_drop": sdrop, "music_range": list(mrange) if mrange else None, "music_gain_db": gdb, "bpm": bpm, "voice_dir": os.path.abspath(voice_dir), "lines": {i: _spoken_text(t) for i, t in lines.items()},
          "speakers": {i: _speaker(t) for i, t in lines.items()},
          "vo": {i: dur(os.path.join(voice_dir, i + ".wav")) for i in lines}}
     d["native_dur"] = dur(d["audio"])
@@ -259,6 +286,7 @@ def build(v, lines, voice_dir):
     d["endVariant"], d["ctaId"], d["logoVariant"] = v["ending"], v["cta"], v["logo"]
     if v.get("hook"): d["hookScreen"] = v["hook"]["screen"]
     d["moveSeed"] = v.get("seed", 0) % 5
+    if v.get("video_dir"): d["video_js"] = os.path.join(v["video_dir"], "video.js")   # a video Claude wrote (claude_video)
     import extras
     m = extras.discover().get(fmt)
     if m is not None and hasattr(m, "data"):      # an add-on may hand extra data to its format.js (D.extra), e.g. a skit

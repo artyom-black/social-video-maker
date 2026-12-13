@@ -125,6 +125,35 @@ def sfx(kind, **kw):
     return None
 
 
+def _kweight(x, sr):
+    """ITU-R BS.1770 K-weighting (the filter behind LUFS): a high shelf (+4 dB above ~1.5 kHz) and a 38 Hz high-pass."""
+    import scipy.signal as S
+    f0, G, Q = 1681.974450955533, 3.999843853973347, 0.7071752369554196
+    K = np.tan(np.pi * f0 / sr); Vh = 10 ** (G / 20); Vb = Vh ** 0.4996667741545416; a0 = 1 + K / Q + K * K
+    b1 = [(Vh + Vb * K / Q + K * K) / a0, 2 * (K * K - Vh) / a0, (Vh - Vb * K / Q + K * K) / a0]
+    a1 = [1, 2 * (K * K - 1) / a0, (1 - K / Q + K * K) / a0]
+    f0, Q = 38.13547087602444, 0.5003270373238773; K = np.tan(np.pi * f0 / sr)
+    b2 = [1, -2, 1]; a2 = [1, 2 * (K * K - 1) / (1 + K / Q + K * K), (1 - K / Q + K * K) / (1 + K / Q + K * K)]
+    return S.lfilter(b2, a2, S.lfilter(b1, a1, x, axis=0), axis=0)
+
+
+def lufs(x, sr=None):
+    """Gated loudness in LUFS of a mono (N,) or stereo (N,2) signal (BS.1770: 400 ms blocks, -70 LUFS + relative -10 LU gate).
+    Loudness, not percent: two songs at '20 %' can sound very different; at the same LUFS they sound equally loud."""
+    sr = sr or SR
+    x = np.asarray(x, np.float64)
+    if x.ndim == 1: x = x[:, None]
+    y = _kweight(x, sr); n = int(.4 * sr); hop = int(.1 * sr)
+    if len(y) < n: return -70.0
+    ms = np.array([np.mean(y[i:i + n] ** 2, axis=0).sum() for i in range(0, len(y) - n, hop)])
+    lk = -0.691 + 10 * np.log10(ms + 1e-12)
+    g = ms[lk > -70]
+    if not len(g): return -70.0
+    rel = -0.691 + 10 * np.log10(g.mean()) - 10
+    g = ms[(lk > -70) & (lk > rel)]
+    return float(-0.691 + 10 * np.log10(g.mean())) if len(g) else -70.0
+
+
 def place(buf, s, t):
     i = int(t * SR)
     if i < 0: s = s[-i:]; i = 0
@@ -157,6 +186,10 @@ def mix(E, D, out_wav):
     start = D["music_start"]
     sd = D.get("music_drop")
     if sd and drop > 1 and sd - drop >= 0: start = sd - drop
+    rng = D.get("music_range")              # the owner's part of the song (music.json): never play outside it
+    if rng:
+        a, b = rng
+        start = min(max(start, a), max(a, b - dur))
     E["music_start_used"] = round(float(start), 3)
     dip = f"*if(between(t,{max(0, drop - .5):.3f},{drop - .02:.3f}),0.25,1)" if drop > 1 else ""
     fc = (f"[0:a]aformat=sample_rates={SR}:channel_layouts=stereo,afade=t=in:d=0.08,afade=t=out:st={dur - 1.0:.2f}:d=1.0,asplit=2[m1][m2];"
@@ -178,13 +211,26 @@ def mix(E, D, out_wav):
         m = (tt_ >= a0) & (tt_ <= a1); g[m] = LOW
         m = (tt_ > a1) & (tt_ < a1 + POST); g[m] = LOW + (1 - LOW) * (0.5 - 0.5 * np.cos(np.pi * (tt_[m] - a1) / POST))
         gain = np.minimum(gain, g)
-    # level the music against the voice: full music = 55 % of the voice loudness, so under the voice it is ~17 %
-    vr = np.sqrt(np.mean(vox[np.abs(vox) > 1e-4] ** 2)) if np.any(np.abs(vox) > 1e-4) else .1
-    mr = np.sqrt(np.mean(mus ** 2)) + 1e-9
-    mus = mus * (vr * .55 / mr) * gain[:, None]
-    # voice: gentle compression feel via soft clip + presence, centred
-    v = np.tanh(vox * 1.6) / np.tanh(1.6)
-    mix = mus + fx * .55 + np.stack([v, v], 1) * 1.0
+    # LOUDNESS MATCHING (owner 2026-12-13): every song is measured in LUFS and set relative to the voice, so a loud master
+    # and a quiet master end up equally comfortable. Voice -16 LUFS; music 10 dB under it when nobody talks and ~18 dB
+    # under it while someone talks (the duck). music.json may nudge one song ("gain_db", -6..+6).
+    VOICE_LUFS, MUSIC_OPEN, MUSIC_UNDER = -16.0, -10.0, -18.0
+    v = np.tanh(vox * 1.6) / np.tanh(1.6)                    # voice: gentle compression feel via soft clip, centred
+    lv = lufs(v) if np.any(np.abs(v) > 1e-4) else -70.0
+    if lv > -60: v = v * 10 ** ((VOICE_LUFS - lv) / 20)
+    lm = lufs(mus)
+    nudge = float(D.get("music_gain_db") or 0)
+    if lm > -60: mus = mus * 10 ** ((VOICE_LUFS + MUSIC_OPEN + nudge - lm) / 20)
+    LOW = 10 ** ((MUSIC_UNDER - MUSIC_OPEN) / 20)
+    gain = 1 - (1 - gain) / (1 - .30) * (1 - LOW)            # the duck curve above, rescaled to the new depth
+    mus = mus * gain[:, None]
+    fx = fx * 10 ** (-4 / 20)                                 # effects sit a bit under the voice
+    mix = mus + fx + np.stack([v, v], 1)
+    # voice vs music while talking (the check "voice drowned by the music" reads this)
+    talk = np.zeros(N, bool)
+    for a0, a1 in wins: talk[int(a0 * SR):int(a1 * SR)] = True
+    if talk.sum() > SR * .5 and lv > -50:      # (a silent stand-in voice in local tests is not checked)
+        E["voice_over_music_db"] = round(lufs(v[talk]) - lufs(mus[talk]), 1)
     peak = np.abs(mix).max(); mix = mix / max(1.0, peak / .97)
     with wave.open(out_wav, "wb") as w:
         w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(mix[:int(dur * SR)], -1, 1) * 32767).astype(np.int16).tobytes())
