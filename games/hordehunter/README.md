@@ -15,12 +15,17 @@ maker/daily.py        voice C + music + checks (safe zone, overlap, hook text in
 Release hordehunter-videos-<date> / hordehunter-today  →  social-video-poster games/hordehunter (11/15/19/21 Yerevan)
 ```
 
+## The look
+The reel is vertical (1080×1920), and the game is shown **exactly as players see it**: the landscape game screen with
+its HUD across the middle (y 626–1234), a blurred copy of it behind. Headline and live counter above the screen, subtitles
+below it. Split screens stack two game screens. The ending is the icon, the name and "free on Google Play".
+
 ## Files
 | File | What it does |
 |---|---|
 | `maker/daily.py` | the day's run (same outputs as I Love Kanji, so the poster needs nothing special) |
 | `maker/hh.js` | the video format for the game (runs in the shared engine `apps/ilovekanji/maker/v2/engine`) |
-| `maker/rec/record.py` | films one shot: Godot Movie Maker on a virtual screen, portrait 1080×1920, 30 fps, game sounds |
+| `maker/rec/record.py` | films one shot: Godot Movie Maker on a virtual screen, the game's own landscape screen 1280×720 with its HUD, 30 fps, game sounds |
 | `maker/rec/record.gd` | the bot (copied into the temporary game copy only, never into the game repo) |
 | `.github/workflows/hordehunter-daily.yml` | the daily run (Releases) |
 | `.github/workflows/hordehunter-test.yml` | a test: push to branch `hh-test` → videos + logs in the agent repo `games/hordehunter/test-output/` |
@@ -41,7 +46,7 @@ Text: `*word*` = yellow, `_word_` = red. One line per text, it shrinks to fit (n
 
 **Shot** (what the bot plays): `hero`, `weapon`, `pet`, `chapter` 1–50 or `"endless": true`, `seconds`, `warmup` (seconds
 played before the clip starts), `move` = `circle` (big circle, the horde trails behind) · `flee` (away from the crowd) ·
-`zigzag` · `still`, `god` (default on: the hero never dies unless an action turns it off), `hud` (default off).
+`zigzag` · `still`, `god` (default on: the hero never dies unless an action turns it off), `hud` (default on: the real game screen).
 **Actions** at `t` seconds of the clip: `swarm` (a ring of zombies), `group` (`n`, `times`), `boss`, `nuke` (air strike, `dx`/`dy`
 from the hero), `skills` (`ids`, `level` – a max build), `levelup`, `hp` (`frac`, turns god off), `god`, `dash`, `die`,
 `move` (`mode`), `speed` (`scale`), `mark` (`name`). Recorded moments: `start`, `boss`, `nuke_drop` (the blast is 1.1 s later),

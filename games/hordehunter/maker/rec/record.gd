@@ -3,12 +3,12 @@ extends SceneTree
 ## It runs only inside the maker's temporary copy of the game (record.py copies it to res://tools/_hh_rec.gd);
 ## it is never part of the game repo or a release.
 ##
-##   xvfb-run godot --path GAME --resolution 1920x1080 --fixed-fps 30 \
+##   xvfb-run godot --path GAME --resolution 1280x720 --fixed-fps 30 \
 ##     --write-movie WORK/f.png --script res://tools/_hh_rec.gd -- params=WORK/params.json out=WORK/events.json
 ##
 ## A bot plays: it moves the hero (the gun fires by itself), picks upgrades, and runs the shot's script
 ## ("actions": swarms, the boss, an air strike, a max build, low health, slow motion…).
-## The game's own landscape screen is filmed (1920x1080, HUD on); the video shows it whole inside the vertical reel.
+## The game's own landscape screen is filmed (1280x720, HUD on); the video shows it whole inside the vertical reel.
 
 var P: Dictionary = {}
 var args: Dictionary = {}

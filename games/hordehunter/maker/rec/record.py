@@ -6,7 +6,7 @@ server is. record.gd (copied into the temporary game copy only, never into the g
 (hero, gun, pet, chapter), starts a match and plays it by the shot's script.
 
     python3 rec/record.py shot.json out/shot.mp4
-    -> out/shot.mp4 (1920x1080 = the game's own landscape screen with its HUD, 30 fps, game sounds) + out/shot.json (moments + live numbers)
+    -> out/shot.mp4 (1280x720 = the game's own landscape screen with its HUD, 30 fps, game sounds) + out/shot.json (moments + live numbers)
 
 shot.json: {"hero","weapon","pet","chapter","endless","seconds","warmup","move","pick","hud","god",
             "actions":[{"t":2.0,"do":"swarm"}, {"t":5,"do":"boss"}, {"t":8,"do":"nuke"}, ...]}
@@ -71,8 +71,8 @@ def record(shot, out_mp4):
     pf = os.path.join(work, "params.json")
     json.dump(shot, open(pf, "w"))
     events_path = os.path.join(work, "events.json")
-    cmd = ["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", GODOT, "--path", GAME,
-           "--resolution", "1920x1080", "--fixed-fps", str(FPS), "--disable-vsync",
+    cmd = ["xvfb-run", "-a", "-s", "-screen 0 1280x720x24", GODOT, "--path", GAME,
+           "--resolution", "1280x720", "--fixed-fps", str(FPS), "--disable-vsync",
            "--write-movie", os.path.join(work, "f.png"), "--script", "res://tools/_hh_rec.gd", "--",
            f"params={pf}", f"out={events_path}"]
     run = subprocess.run(cmd, capture_output=True, text=True, timeout=1500)
@@ -97,7 +97,7 @@ def record(shot, out_mp4):
     if os.path.exists(wav):
         cmd += ["-ss", f"{(start - first) / FPS:.3f}", "-i", wav, "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "128k"]
     cmd += ["-frames:v", str(n), "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
-            "-vf", "scale=1920:1080:flags=lanczos", "-shortest", out_mp4]
+            "-vf", "scale=1280:720:flags=lanczos", "-shortest", out_mp4]
     subprocess.run(cmd, check=True)
     moments = {}
     for e in ev["events"]:
