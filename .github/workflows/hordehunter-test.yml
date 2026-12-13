@@ -9,7 +9,7 @@ on:
     inputs:
       only:
         description: "idea ids, comma separated"
-        default: "hh01,hh02,hh04"
+        default: "hh01,hh03,hh05,hh07,hh10"
 
 permissions:
   contents: read
@@ -32,7 +32,7 @@ jobs:
       TTS_CACHE: ${{ github.workspace }}/work/tts_cache
       TTS_DIR: ${{ github.workspace }}/tools/tts
       NOTO_DIR: ${{ github.workspace }}/tools/fonts
-      ONLY: ${{ inputs.only || 'hh01,hh02,hh04' }}
+      ONLY: ${{ inputs.only || 'hh01,hh03,hh05,hh07,hh10' }}
       CHATTERBOX_PY: ${{ github.workspace }}/.venv-tts/bin/python
     steps:
       - name: Check the token secrets

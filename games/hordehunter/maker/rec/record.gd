@@ -252,7 +252,7 @@ func _initialize() -> void:
 		var parsed = JSON.parse_string(FileAccess.get_file_as_string(pf))
 		if parsed is Dictionary: P = parsed
 	move = String(P.get("move", "circle"))
-	pick_after = float(P.get("pick_after", 1.2))
+	pick_after = float(P.get("pick_after", 1.2 if bool(P.get("hud", false)) else 0.0))   # no cards on screen: pick at once (no frozen frames)
 	god = bool(P.get("god", true))
 	await shot()
 	mark("end")
