@@ -8,7 +8,7 @@ and published as a GitHub Release. Posting happens elsewhere.
 |---|---|
 | `core/` | shared engine (filled as soon as a second product uses a piece) |
 | `apps/ilovekanji/` | I Love Kanji (Japanese kanji app): formats, app recorder scenes, recipes → [README](apps/ilovekanji/README.md) |
-| `games/` | games |
+| `games/hordehunter/` | Horde Hunter (zombie survivor game): a bot plays the real game and films it, 35 proven video formats → [README](games/hordehunter/README.md) |
 
 Each product has its own workflows (`.github/workflows/<product>-daily.yml`, `<product>-gate.yml`) and its own Releases
 (`<product>-today`, `<product>-videos-<date>`).
