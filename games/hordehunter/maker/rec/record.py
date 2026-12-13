@@ -1,12 +1,12 @@
 """Real gameplay for the Horde Hunter videos: records one shot of the game, played by a bot.
 
-The game (Godot) runs in Movie Maker mode on a virtual screen (xvfb) in a portrait window: every frame is
+The game (Godot) runs in Movie Maker mode on a virtual screen (xvfb), landscape like on a phone: every frame is
 rendered at a fixed 30 fps and saved with the game's own sounds, so the clip is smooth however slow the
 server is. record.gd (copied into the temporary game copy only, never into the game repo) writes a save
 (hero, gun, pet, chapter), starts a match and plays it by the shot's script.
 
     python3 rec/record.py shot.json out/shot.mp4
-    -> out/shot.mp4 (1080x1920, 30 fps, game sounds) + out/shot.json (moments + live numbers)
+    -> out/shot.mp4 (1920x1080 = the game's own landscape screen with its HUD, 30 fps, game sounds) + out/shot.json (moments + live numbers)
 
 shot.json: {"hero","weapon","pet","chapter","endless","seconds","warmup","move","pick","hud","god",
             "actions":[{"t":2.0,"do":"swarm"}, {"t":5,"do":"boss"}, {"t":8,"do":"nuke"}, ...]}
@@ -21,20 +21,19 @@ GODOT = os.environ.get("GODOT_BIN", "godot")
 FPS = 30
 
 
-def _portrait():
-    """The game is landscape (1280x720) and Movie Maker records at the window size, so the temporary copy gets a portrait
-    window (1080x1920). With the game's stretch mode "expand" and its camera keeping the view height, the picture is the
-    same world height as on a phone in landscape, cut to portrait – nothing is cropped afterwards. Never in the game repo."""
+def _window():
+    """Movie Maker records at the window size: the temporary game copy gets a 1920x1080 window (the game's own landscape
+    screen, HUD included, sharp). Never in the game repo."""
     p = os.path.join(GAME, "project.godot")
     txt = open(p, encoding="utf-8").read()
     txt = re.sub(r"^window/size/window_(width|height)_override=.*\n", "", txt, flags=re.M)
     if "[display]" not in txt: txt += "\n[display]\n"
-    txt = txt.replace("[display]\n", "[display]\n\nwindow/size/window_width_override=1080\nwindow/size/window_height_override=1920\n", 1)
+    txt = txt.replace("[display]\n", "[display]\n\nwindow/size/window_width_override=1920\nwindow/size/window_height_override=1080\n", 1)
     open(p, "w", encoding="utf-8").write(txt)
 
 
 def _prepare():
-    _portrait()
+    _window()
     os.makedirs(os.path.join(GAME, "tools"), exist_ok=True)
     shutil.copy(os.path.join(HERE, "record.gd"), os.path.join(GAME, "tools", "_hh_rec.gd"))
     if not os.path.isdir(os.path.join(GAME, ".godot", "imported")):
@@ -72,8 +71,8 @@ def record(shot, out_mp4):
     pf = os.path.join(work, "params.json")
     json.dump(shot, open(pf, "w"))
     events_path = os.path.join(work, "events.json")
-    cmd = ["xvfb-run", "-a", "-s", "-screen 0 1080x1920x24", GODOT, "--path", GAME,
-           "--resolution", "1080x1920", "--fixed-fps", str(FPS), "--disable-vsync",
+    cmd = ["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", GODOT, "--path", GAME,
+           "--resolution", "1920x1080", "--fixed-fps", str(FPS), "--disable-vsync",
            "--write-movie", os.path.join(work, "f.png"), "--script", "res://tools/_hh_rec.gd", "--",
            f"params={pf}", f"out={events_path}"]
     run = subprocess.run(cmd, capture_output=True, text=True, timeout=1500)
@@ -98,7 +97,7 @@ def record(shot, out_mp4):
     if os.path.exists(wav):
         cmd += ["-ss", f"{(start - first) / FPS:.3f}", "-i", wav, "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "128k"]
     cmd += ["-frames:v", str(n), "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
-            "-vf", "scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920", "-shortest", out_mp4]
+            "-vf", "scale=1920:1080:flags=lanczos", "-shortest", out_mp4]
     subprocess.run(cmd, check=True)
     moments = {}
     for e in ev["events"]:

@@ -3,12 +3,12 @@ extends SceneTree
 ## It runs only inside the maker's temporary copy of the game (record.py copies it to res://tools/_hh_rec.gd);
 ## it is never part of the game repo or a release.
 ##
-##   xvfb-run godot --path GAME --resolution 1080x1920 --fixed-fps 30 \
+##   xvfb-run godot --path GAME --resolution 1920x1080 --fixed-fps 30 \
 ##     --write-movie WORK/f.png --script res://tools/_hh_rec.gd -- params=WORK/params.json out=WORK/events.json
 ##
 ## A bot plays: it moves the hero (the gun fires by itself), picks upgrades, and runs the shot's script
-## ("actions": swarms, the boss, an air strike, a max build, low health, slow motion…). Portrait window: the game's
-## camera keeps its height, so the picture is a sharp vertical crop around the hero.
+## ("actions": swarms, the boss, an air strike, a max build, low health, slow motion…).
+## The game's own landscape screen is filmed (1920x1080, HUD on); the video shows it whole inside the vertical reel.
 
 var P: Dictionary = {}
 var args: Dictionary = {}
@@ -224,7 +224,7 @@ func shot() -> void:
 	if game == null:
 		printerr("[hh-rec] the match never started")
 		return
-	game.hud.visible = bool(P.get("hud", false))
+	game.hud.visible = bool(P.get("hud", true))      # the real game screen, HUD included
 	await wait(int(float(P.get("warmup", 2.0)) * 30.0))      # zombies start coming; the clip starts after this
 	mark("start")
 	var acts: Array = (P.get("actions", []) as Array).duplicate()
@@ -252,7 +252,7 @@ func _initialize() -> void:
 		var parsed = JSON.parse_string(FileAccess.get_file_as_string(pf))
 		if parsed is Dictionary: P = parsed
 	move = String(P.get("move", "circle"))
-	pick_after = float(P.get("pick_after", 1.2 if bool(P.get("hud", false)) else 0.0))   # no cards on screen: pick at once (no frozen frames)
+	pick_after = float(P.get("pick_after", 0.7 if bool(P.get("hud", true)) else 0.0))   # no cards on screen: pick at once (no frozen frames)
 	god = bool(P.get("god", true))
 	await shot()
 	mark("end")

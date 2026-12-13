@@ -44,30 +44,48 @@
     return v ? v[{ kills: 1, hp: 2, level: 3, enemies: 4 }[k]] : 0;
   };
 
+  // ---- layout: the game's own landscape screen (16:9, HUD included) across the reel, a blurred copy of it behind
+  const GY = 626, GH = 608;                 // game screen: y 626..1234, full width
+  function backdrop(name, clipT, t0, t1) {  // small canvas scaled up = a soft blur for free
+    const e = mk('', 'bd', CAM, 'width:1080px;height:1920px;overflow:hidden'); e.dataset.z = 30;
+    const cv = document.createElement('canvas'); cv.width = 135; cv.height = 240; cv.style.cssText = 'width:1080px;height:1920px;display:block;filter:blur(6px) brightness(.55) saturate(1.2);transform:scale(1.08)';
+    e.appendChild(cv); const c = { e, cv, ctx: cv.getContext('2d') };
+    add(t => { if (t < t0 || t >= t1) return T(e, { o: 0 }); paint(c, name, clipT(t), { zoom: 1.3 }); T(e, { o: 1 }); });
+  }
+  function gameScreen(name, clipT, t0, t1, { y = GY, zoom = 1, push = 0, gray = () => 0 } = {}) {
+    const c = clipCanvas(1080, GH, 40);
+    c.e.style.boxShadow = '0 0 0 6px #000, 0 30px 70px rgba(0,0,0,.6)';
+    add(t => { if (t < t0 || t >= t1) return T(c.e, { o: 0 });
+      paint(c, name, clipT(t), { zoom: zoom * (1 + push * P(t, t0, t1)), gray: gray(t) }); T(c.e, { y, o: 1 }); });
+    return c;
+  }
+
   // ---- text
-  function headline(html, t0, t1, { y = 330, size = 118, w = 780, inn = 'slam' } = {}) {
+  function headline(html, t0, t1, { y = 310, size = 118, w = 700, inn = 'slam' } = {}) {
     if (!html) return;
     const e = txt(hl(html), { w, size, color: '#fff', css: OUTLINE });
     add(t => { if (t0 < .15) t0 = 0; if (t < t0 || t > t1 + .15) return T(e, { o: 0 });
       const k = t0 === 0 ? 1 : ex(P(t, t0, t0 + .2)), q = eo(P(t, t1, t1 + .15));
-      T(e, { x: 540 - w / 2, y: y - e.offsetHeight / 2, s: (inn === 'slam' ? lerp(1.3, 1, k) : 1) * (1 + q * .3), o: clamp(k * 2) * (1 - q) }); });
+      T(e, { x: 540 - w / 2, y: y - e.offsetHeight / 2, s: inn === 'slam' ? lerp(1.12, 1, k) : 1, o: clamp(k * 2) * (1 - q) }); });
     if (t0 > .15) ev(t0, 'pop');
     return e;
   }
   // spoken words as big two-colour subtitles (the current word yellow), lower third
-  function subs(id, t0, { y = 1270 } = {}) {
+  function subs(id, t0, { y = 1360 } = {}) {
     const text = (D.lines && D.lines[id]) || ''; if (!text) return;
-    const words = text.split(' '), dur = VO(id), total = text.length, W = 720;
+    const words = text.split(' '), dur = VO(id), total = text.length, W = 700;
     const box = mk('', 'cap', CAM, `width:${W}px;text-align:center;font:900 70px "Inter Display";letter-spacing:-.02em;line-height:1.1;white-space:normal;color:#fff;${OUTLINE}`);
     box.dataset.z = 210;
     const spans = words.map(w => { const s = document.createElement('span'); s.textContent = w; s.style.cssText = 'display:inline-block;margin:0 .16em'; box.appendChild(s); return s; });
+    let fs = 70; const fit = () => { while (box.offsetHeight > 118 && fs > 40) { fs -= 4; box.style.fontSize = fs + 'px'; } };   // at most 2 lines
+    fit(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
     let off = 0; const starts = words.map(w => { const a = off; off += w.length + 1; return t0 + dur * a / total * .92; });
     add(t => { if (t < t0 || t > t0 + dur + .3) return T(box, { o: 0 });
-      T(box, { x: 540 - W / 2, y: Math.min(y - box.offsetHeight / 2, 1420 - box.offsetHeight), o: 1 - P(t, t0 + dur + .1, t0 + dur + .3) });
+      T(box, { x: 540 - W / 2, y: Math.max(GY + GH + 50, Math.min(y - box.offsetHeight / 2, 1428 - box.offsetHeight)), o: 1 - P(t, t0 + dur + .1, t0 + dur + .3) });
       spans.forEach((s, i) => { const k = ex(P(t, starts[i], starts[i] + .14)), cur = t >= starts[i] && (i === words.length - 1 || t < starts[i + 1]);
         s.style.opacity = k < .01 ? 0 : 1; s.style.transform = `scale(${cur ? 1.1 : 1})`; s.style.color = cur ? YEL : '#fff'; }); });
   }
-  function counter(kind, label, name, clipT, t0, t1, { y = 470 } = {}) {
+  function counter(kind, label, name, clipT, t0, t1, { y = 440 } = {}) {
     const e = txt('', { w: 600, size: 76, color: '#fff', css: OUTLINE });
     let last = -1;
     add(t => { if (t < t0 || t >= t1) return T(e, { o: 0 });
@@ -79,7 +97,7 @@
       if (html !== last) { e.innerHTML = html; last = html; }
       T(e, { x: 240, y: y - e.offsetHeight / 2, o: 1 }); });
   }
-  function hpBar(name, clipT, t0, t1, { y = 590 } = {}) {
+  function hpBar(name, clipT, t0, t1, { y = 1252 } = {}) {
     const e = mk(`<div style="width:560px;height:34px;border-radius:20px;background:rgba(0,0,0,.55);border:5px solid #000;overflow:hidden"><div class="f" style="height:100%;width:100%;background:${HHRED}"></div></div>`, 'bar', CAM);
     const f = e.querySelector('.f'); e.dataset.z = 205;
     add(t => { if (t < t0 || t >= t1) return T(e, { o: 0 }); const v = stat(name, clipT(t), 'hp');
@@ -98,35 +116,33 @@
   // one shot, full screen
   SEG.clip = (s, t0, t1) => {
     const name = s.shot, from = when(name, s.from), rate = s.rate || 1;
-    const c = clipCanvas(1080, 1920);
     const clipT = t => from + Math.max(0, t - t0) * rate;
     if (rate === 1 && s.sound !== false) ev(t0, 'clip', { name, from, gain: s.gain || .8, dur: t1 - t0 });
     const freezeAt = s.freeze ? t1 - (s.freeze === true ? .7 : s.freeze) : 1e9;
-    add(t => { if (t < t0 || t >= t1) return T(c.e, { o: 0 });
-      const ft = Math.min(t, freezeAt), fz = t >= freezeAt ? eo(P(t, freezeAt, freezeAt + .2)) : 0;
-      const z = (s.zoom || 1) * (1 + (s.push || .04) * P(t, t0, t1));
-      paint(c, name, clipT(ft), { zoom: z, cy: s.cy || .5, gray: fz * (s.freeze_gray === false ? 0 : .85) });
-      T(c.e, { o: 1 }); });
-    if (s.freeze) { ev(freezeAt, 'hit', { str: .9 }); if (s.freeze_text) label(s.freeze_text, 540, 960, freezeAt + .05, t1, { bg: HHRED }); }
-    if (s.counter) counter(s.counter, s.counter_label || (s.counter === 'timer' ? 'TIME' : s.counter === 'hp' ? 'HP' : 'KILLS'), name, t => clipT(Math.min(t, freezeAt)), t0, t1);
-    if (s.hpbar) hpBar(name, t => clipT(Math.min(t, freezeAt)), t0, t1);
-    if (s.label) label(s.label, 540, s.label_y || 610, t0 + .1, t1);
+    const ft = t => clipT(Math.min(t, freezeAt));
+    backdrop(name, ft, t0, t1);
+    gameScreen(name, ft, t0, t1, { zoom: s.zoom || 1, push: s.push === undefined ? .03 : s.push,
+      gray: t => t >= freezeAt && s.freeze_gray !== false ? .85 * eo(P(t, freezeAt, freezeAt + .2)) : 0 });
+    if (s.freeze) { ev(freezeAt, 'hit', { str: .9 }); if (s.freeze_text) label(s.freeze_text, 540, GY + GH / 2, freezeAt + .05, t1, { bg: HHRED }); }
+    if (s.counter) counter(s.counter, s.counter_label || (s.counter === 'timer' ? 'TIME' : s.counter === 'hp' ? 'HP' : 'KILLS'), name, ft, t0, t1);
+    if (s.hpbar) hpBar(name, ft, t0, t1);
+    if (s.label) label(s.label, 540, s.label_y || 560, t0 + .1, t1);
     (s.punch || []).forEach(m => { const ct = when(name, m), at = t0 + (ct - from) / rate; if (at > t0 && at < t1) hit(at, s.punch_str || 1); });
   };
   // two shots, one above the other (A vs B). Each half shows the middle of its shot.
   SEG.split = (s, t0, t1) => {
-    const halves = [s.top, s.bottom];
+    const halves = [s.top, s.bottom], Y = [250, 878];
+    const bg = mk('', 'sbg', CAM, 'width:1080px;height:1920px;background:#101014'); bg.dataset.z = 29;
+    add(t => T(bg, { o: t >= t0 && t < t1 ? 1 : 0 }));
     halves.forEach((h, i) => {
-      const c = clipCanvas(1080, 960), name = h.shot, from = when(name, h.from), rate = h.rate || 1, clipT = t => from + Math.max(0, t - t0) * rate;
+      const name = h.shot, from = when(name, h.from), rate = h.rate || 1, clipT = t => from + Math.max(0, t - t0) * rate;
       if (rate === 1 && h.sound !== false && i === (s.sound_from || 0)) ev(t0, 'clip', { name, from, gain: .8, dur: t1 - t0 });
-      add(t => { if (t < t0 || t >= t1) return T(c.e, { o: 0 }); paint(c, name, clipT(t), { crop: .62, cy: .5, zoom: h.zoom || 1 }); T(c.e, { y: i * 960, o: 1 }); });
-      if (h.label) label(h.label, 540, i ? 1090 : 560, t0 + .1 + i * .35, t1, { bg: i ? '#1c7ed6' : HHRED });
-      if (h.counter) counter(h.counter, h.counter_label || 'KILLS', name, clipT, t0, t1, { y: i ? 1230 : 820 });
+      gameScreen(name, clipT, t0, t1, { y: Y[i], zoom: h.zoom || 1 });
+      if (h.label) label(h.label, 540, i ? 1378 : 790, t0 + .1 + i * .35, t1, { bg: i ? '#1c7ed6' : HHRED });
+      if (h.counter) counter(h.counter, h.counter_label || 'KILLS', name, clipT, t0, t1, { y: i ? 1285 : 690 });
     });
-    const bar = mk('', 'line', CAM, 'width:1080px;height:12px;background:#000'); bar.dataset.z = 45;
-    add(t => T(bar, { y: 954, o: t >= t0 && t < t1 ? 1 : 0 }));
     const vs = mk('VS', 'vs', CAM, `font:900 74px "Inter Display";color:#fff;${OUTLINE};width:160px;text-align:center`); vs.dataset.z = 46;
-    add(t => { if (t < t0 || t >= t1) return T(vs, { o: 0 }); const k = spring(P(t, t0 + .3, t0 + .8)); T(vs, { x: 460, y: 915, s: Math.max(.01, k), o: 1 }); });
+    add(t => { if (t < t0 || t >= t1) return T(vs, { o: 0 }); const k = spring(P(t, t0 + .3, t0 + .8)); T(vs, { x: 460, y: 826, s: Math.max(.01, k), o: 1 }); });
   };
   // quick cuts: one short piece of each shot, each with its own label (tier lists, "every weapon", world tour)
   SEG.cuts = (s, t0, t1) => {

@@ -75,7 +75,7 @@ def shot_clip(spec, work):
     mp4 = os.path.join(d, "shot.mp4")
     meta = REC.record(spec, mp4)
     fdir = os.path.join(d, "f"); os.makedirs(fdir, exist_ok=True)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", mp4, "-vf", "scale=810:1440:flags=lanczos", "-q:v", "3",
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", mp4, "-vf", "scale=1280:720:flags=lanczos", "-q:v", "3",
                     os.path.join(fdir, "%04d.jpg")], check=True)
     wav = os.path.join(d, "shot.wav")
     has_audio = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", mp4],
