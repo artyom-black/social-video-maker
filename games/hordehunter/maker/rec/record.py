@@ -13,7 +13,7 @@ shot.json: {"hero","weapon","pet","chapter","endless","seconds","warmup","move",
 actions: god, move(mode=circle|zigzag|flee|still), swarm, group(n,times,hp), boss, nuke(dx,dy),
          skills(ids,level), levelup, hp(frac), dash, hud(on), speed(scale), mark(name), die
 Env: GAME_DIR (the game copy), GODOT_BIN (default "godot"), REC_FAKE_DIR (tests: reuse clips)."""
-import glob, hashlib, json, os, shutil, subprocess, sys, tempfile
+import glob, hashlib, json, os, re, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.environ.get("GAME_DIR", os.path.join(HERE, "..", "..", "game"))
@@ -21,7 +21,20 @@ GODOT = os.environ.get("GODOT_BIN", "godot")
 FPS = 30
 
 
+def _portrait():
+    """The game is landscape (1280x720) and Movie Maker records at the window size, so the temporary copy gets a portrait
+    window (1080x1920). With the game's stretch mode "expand" and its camera keeping the view height, the picture is the
+    same world height as on a phone in landscape, cut to portrait – nothing is cropped afterwards. Never in the game repo."""
+    p = os.path.join(GAME, "project.godot")
+    txt = open(p, encoding="utf-8").read()
+    txt = re.sub(r"^window/size/window_(width|height)_override=.*\n", "", txt, flags=re.M)
+    if "[display]" not in txt: txt += "\n[display]\n"
+    txt = txt.replace("[display]\n", "[display]\n\nwindow/size/window_width_override=1080\nwindow/size/window_height_override=1920\n", 1)
+    open(p, "w", encoding="utf-8").write(txt)
+
+
 def _prepare():
+    _portrait()
     os.makedirs(os.path.join(GAME, "tools"), exist_ok=True)
     shutil.copy(os.path.join(HERE, "record.gd"), os.path.join(GAME, "tools", "_hh_rec.gd"))
     if not os.path.isdir(os.path.join(GAME, ".godot", "imported")):

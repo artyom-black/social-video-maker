@@ -18,6 +18,7 @@ var frame: int = 0
 var start_frame: int = -1
 var game: Node = null
 var god := true
+var god_floor := -1.0     # god mode keeps the health from dropping below this (-1 = full health)
 var move := "circle"
 var pick_after := 1.2
 var _pick_wait := -1.0
@@ -79,7 +80,8 @@ func bot(_d: float) -> void:
 	if game == null or game.player == null: return
 	var pl = game.player
 	if god and not pl.dead:
-		pl.hp = pl.max_hp
+		pl.hp = pl.max_hp if god_floor < 0.0 else maxf(pl.hp, god_floor)
+		if god_floor >= 0.0: pl.invuln_t = maxf(pl.invuln_t, 0.3)    # low health but safe: no bite can finish him
 	var stick := Vector2.ZERO
 	var t := t_now()
 	match move:
@@ -146,7 +148,9 @@ func bot(_d: float) -> void:
 func act(a: Dictionary) -> void:
 	var what := String(a.get("do", ""))
 	match what:
-		"god": god = bool(a.get("on", true))
+		"god":           # on again after "hp": the hero stays alive at the health he has now (a real "1 HP left")
+			god = bool(a.get("on", true))
+			god_floor = maxf(1.0, game.player.hp) if bool(a.get("keep", true)) else -1.0
 		"move": move = String(a.get("mode", "circle"))
 		"swarm": game._swarm(float(a.get("hp", 1.0)))
 		"group":
