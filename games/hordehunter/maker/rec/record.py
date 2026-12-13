@@ -22,13 +22,13 @@ FPS = 30
 
 
 def _window():
-    """Movie Maker records at the window size: the temporary game copy gets a 1920x1080 window (the game's own landscape
+    """Movie Maker records at the window size: the temporary game copy gets the game's own 1280x720 window (its landscape
     screen, HUD included, sharp). Never in the game repo."""
     p = os.path.join(GAME, "project.godot")
     txt = open(p, encoding="utf-8").read()
     txt = re.sub(r"^window/size/window_(width|height)_override=.*\n", "", txt, flags=re.M)
     if "[display]" not in txt: txt += "\n[display]\n"
-    txt = txt.replace("[display]\n", "[display]\n\nwindow/size/window_width_override=1920\nwindow/size/window_height_override=1080\n", 1)
+    txt = txt.replace("[display]\n", "[display]\n\nwindow/size/window_width_override=1280\nwindow/size/window_height_override=720\n", 1)
     open(p, "w", encoding="utf-8").write(txt)
 
 
