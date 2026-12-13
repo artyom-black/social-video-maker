@@ -319,6 +319,9 @@ def load_plan(R, date):
         if "script" in v:
             sc = _script(v["script"], w, errs)
             if sc: e["script"] = sc
+        if "track" in v:          # a song from the music folder (owner's songs in brand/maker/v2/music/), exact file name
+            if isinstance(v["track"], str) and "/" not in v["track"] and len(v["track"]) <= 120: e["track"] = v["track"]
+            else: errs.append(f"{w}.track: a file name from the music folder")
         if "cta" in v:
             if _check_text(v["cta"], 110, f"{w}.cta", errs) and cta_ok(v["cta"]): e["cta_text"] = v["cta"]
             elif isinstance(v["cta"], str) and not cta_ok(v["cta"]): errs.append(f"{w}.cta: must contain 'I Love Kanji' and 'Google Play' or 'link in bio'")

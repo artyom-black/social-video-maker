@@ -130,6 +130,9 @@ def for_date(date, R=None, history_path=None):
             else:
                 perr.append(f"plan videos[{j}]: kanji {k} doesn't fit ({v['level']}, {v['format']}) – using {v['kanji']}")
         if p.get("hook"): v["hook"] = p["hook"]
+        if p.get("track"):
+            if p["track"] in tracks(): v["track"] = p["track"]
+            else: perr.append(f"plan videos[{j}]: track '{p['track']}' is not in the music folder – using {v['track']}")
         for key in ("caption", "hashtags", "cta_text", "script"):
             if p.get(key): v[key] = p[key]
         v["planned"] = True
