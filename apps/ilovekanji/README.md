@@ -8,7 +8,8 @@ structure **A** story → problem → reason → solution · **B** problem → s
 
 | Format | What happens |
 |---|---|
-| **app_fix** (add-on, **main format since 2026-12-07**) | The reference app video: the problem on a sticker card over kanji tiles floating away ("being forgotten") → the reason on a dark card → the **real app** fills ~80% of the screen (about real phone size) while voice C explains the fix → outro. A character's line becomes a chat bubble. 7 built-in scripts (plan, review, radicals, drawing, kana, flashcard, quiz) when there is no daily plan |
+| **hook_story** (add-on, **main format since 2026-12-13**) | Animation first, the app as the payoff: an animated question in the first second (scenes countdown · stroke_fail · forget · assemble), an expressive character, word-by-word problem/reason lines, then ~20% real app footage as the answer, landing on the music's drop (the mixer finds each song's drop and lines it up, with a short dip before) → outro |
+| app_fix (backup since 2026-12-13) | The reference app video: the problem on a sticker card over kanji tiles floating away ("being forgotten") → the reason on a dark card → the **real app** fills ~80% of the screen (about real phone size) while voice C explains the fix → outro. A character's line becomes a chat bubble. 7 built-in scripts (plan, review, radicals, drawing, kana, flashcard, quiz) when there is no daily plan |
 | Agent's new formats | 2 a day when the agent runs: viral looks (skits, chat stories, split screen, game UI, cartoon characters acting out the problem …), always with the real app as the solution |
 | Kanji toons · Kanji texts · Kanji press · Was a picture · Drawing · Missing stroke · This or that · Zoom guess · Mirror hunt | The teaching-era formats (weight 0). Their animation tools stay for the agent to reuse in app videos. Was a picture failed its check every day 2–6 Dec (hook too wide) |
 
@@ -29,7 +30,7 @@ the footage shows, the app is shown big with **no text on or near it**, the app'
 (music ducks under the voice), and a **short outro (~2.5 s)**: logo, "I Love Kanji", **"7-DAY FREE TRIAL · LINK IN BIO"**, "+ FOLLOW FOR
 DAILY KANJI TIPS" and "Get it on Google Play" while voice C says the closing line. Captions are only the message + hashtags.
 
-Weights now: app_fix 5 (all 5 videos while the agent is off), every other format 0 (the daily plan may still pick them).
+Weights now: hook_story 5 (all 5 videos while the agent is off, rotating its scenes), every other format 0 (the daily plan may still pick them). Goal: one video with 100,000 views in 72 h, then 500K, then 1M (the agent judges every video at 72 h).
 
 ## The daily plan (`maker/v2/planner.py`)
 - 5 videos a day; slots get the levels N5, N4, N3, N5, N4 – that only picks the kanji for kanji-based formats (app videos choose their scene).
@@ -52,7 +53,7 @@ Weights now: app_fix 5 (all 5 videos while the agent is off), every other format
 - Run now: **Actions** → **Daily videos** → **Run workflow**.
 - Each video is checked before it is published: all text inside the TikTok/Reels safe zone, **no text on or within 24 px of the app**,
   hook text on frame 1, no page errors, enough movement. A failed video is remade with another kanji, then in a dependable format
-  (app_fix), so the day keeps 5 videos; if fewer than 5 are made the run turns red and GitHub emails you. About 25 minutes for 5 videos. Logs:
+  (hook_story, then app_fix), so the day keeps 5 videos; if fewer than 5 are made the run turns red and GitHub emails you. About 25 minutes for 5 videos. Logs:
   `social-video-agent/apps/ilovekanji/maker-output/logs/runs/<date>.md`.
 
 ## Files
