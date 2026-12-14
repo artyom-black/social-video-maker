@@ -192,7 +192,7 @@ jobs:
           done
           echo "::error::could not push to social-video-agent"; exit 1
 
-      - name: Publish Releases (Today + dated, keep 7 days) – one zip each
+      - name: Publish the Today release (only today's videos, one zip; replaced every night)
         if: hashFiles('out/*.mp4') != ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -204,14 +204,11 @@ jobs:
           mkdir -p pack/covers
           cp out/*.mp4 pack/ && cp out/*_cover.jpg pack/covers/
           (cd pack && zip -q -r "../${ZIP}" .)
-          gh release delete "ilovekanji-videos-${DATE}" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "ilovekanji-videos-${DATE}" "$ZIP" --title "I Love Kanji – Videos ${DATE}" --notes-file "$NOTES" --latest=false
           gh release delete ilovekanji-today --yes --cleanup-tag 2>/dev/null || true
           gh release create ilovekanji-today "$ZIP" --title "I Love Kanji – Today (${DATE})" --notes-file "$NOTES" --latest=false
-          CUTOFF=$(date -d "-7 days" +%F)
+          # one release per product: old dated copies are removed
           gh release list --limit 100 --json tagName --jq '.[].tagName' | grep '^ilovekanji-videos-' | while read -r TAG; do
-            D="${TAG#ilovekanji-videos-}"
-            if [[ "$D" < "$CUTOFF" ]]; then gh release delete "$TAG" --yes --cleanup-tag; echo "deleted $TAG"; fi
+            gh release delete "$TAG" --yes --cleanup-tag; echo "deleted $TAG"
           done
 
       - name: No videos today → replace Today with a "don't post" note
