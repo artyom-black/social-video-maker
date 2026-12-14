@@ -17,7 +17,7 @@ CAPTION = {"tiktok": "👀", "instagram": "👀\n\n7-day free trial · link in b
 # script.json:
 # {
 #   "id": "cv-2026-12-15-1",                     unique, never reused (= the hook id in the logs)
-#   "lines": {"claude_video_1": "[mia] I studied kanji for three months…", "claude_video_2": "…"},   voice lines (ids start
+#   "lines": {"claude_video_1": "[sofia] I studied kanji for three months…", "claude_video_2": "…"},   voice lines (ids start
 #             with "claude_video_"); voice C unless tagged with a cast name; say(t, "claude_video_1") in video.js
 #   "cta": "Try I Love Kanji free for 7 days. Link in bio.",   the closing line (endSegment says it) – must name I Love Kanji
 #   "app": {"scene": "review", "kanji": "休"},     the real app clip for the payoff (D.clips.app); or {"app": {...}, "app2": {...}}

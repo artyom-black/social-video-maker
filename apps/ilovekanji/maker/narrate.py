@@ -97,12 +97,10 @@ def _start_worker():
 
 # Character voices (skits, dialogues): people talking INSIDE a video. Voice C stays the narrator of every
 # video and is never replaced; a character voice is used only for a line tagged with its name, e.g.
-# "[mia] Wait, you remembered all of them?". Each one is Chatterbox-Turbo copying its own fixed sample,
+# "[jake] Wait, you remembered all of them?". Each one is Chatterbox-Turbo copying its own fixed sample,
 # made once with a different Kokoro voice, so every character always sounds the same.
 CAST = {
-    "mia":   {"kokoro": "af_bella",   "who": "young woman, US, warm and lively"},
     "jake":  {"kokoro": "am_michael", "who": "young man, US, relaxed"},
-    "emma":  {"kokoro": "bf_emma",    "who": "young woman, UK, calm"},
     "leo":   {"kokoro": "am_puck",    "who": "young man, US, playful"},
     "sofia": {"kokoro": "af_nicole",  "who": "young woman, US, soft and quiet"},
 }
@@ -112,9 +110,11 @@ _TAG = __import__("re").compile(r"^\s*\[([a-z]+)\]\s*")
 
 
 def split_voice(text):
-    """'[mia] Hi there' -> ('mia', 'Hi there'); untagged lines are voice C: ('C', text)."""
+    """'[jake] Hi there' -> ('jake', 'Hi there'); untagged lines are voice C: ('C', text). A tag that is not in CAST
+    (a removed voice) is dropped and the line is spoken by voice C – never read out as "[name]"."""
     m = _TAG.match(text or "")
     if m and m.group(1) in CAST: return m.group(1), text[m.end():]
+    if m: return "C", text[m.end():]           # a tag for a voice that no longer exists
     return "C", text
 
 
@@ -142,7 +142,7 @@ def _chatterbox(text, path, voice="C"):
 
 
 def say(text):
-    """English line: voice C (the narrator), or a cast voice when the line starts with its tag ("[mia] ...")."""
+    """English line: voice C (the narrator), or a cast voice when the line starts with its tag ("[jake] ...")."""
     voice, text = split_voice(text)
     h = hashlib.sha1(text.encode()).hexdigest()[:16]
     if voice == "C":

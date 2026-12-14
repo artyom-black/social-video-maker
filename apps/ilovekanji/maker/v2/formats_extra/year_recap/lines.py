@@ -4,7 +4,7 @@ reason, then the fix in the REAL app (footage recorded from the app itself) and 
 
 Structures (owner, 2026-12-06): A story → problem → reason → solution · B problem → solution · C problem → reason → solution.
 The montage plays under the story/problem beats (the first beat is on screen from frame 1). Voice C narrates; a story
-line may be a character ("[mia] ..."). The voice never describes the screen. The plan's script may add
+line may be a character ("[sofia] ..."). The voice never describes the screen. The plan's script may add
 "months": [["JAN", "glyph", "caption"], ...] (12 entries, captions ≤ 18 characters)."""
 NAME = "year_recap"
 
@@ -23,7 +23,7 @@ MONTHS = [["JAN", "本", "new year, new me"], ["FEB", "山", "300 flashcards"], 
 
 DEFAULTS = {
     "review": {"structure": "A", "feature": "review",
-               "story": {"screen": "MY KANJI YEAR / *2026*", "say": "[mia] I swear I studied kanji all year."},
+               "story": {"screen": "MY KANJI YEAR / *2026*", "say": "[sofia] I swear I studied kanji all year."},
                "problem": {"screen": "12 MONTHS. / STILL ON *一*.", "say": "And every month it was gone again."},
                "reason": {"screen": "YOU KEPT / *STARTING OVER*", "say": "Nothing told you when to review, so it all slipped away."},
                "solution": [{"screen": "IT COMES BACK / *RIGHT BEFORE* YOU FORGET", "say": "I Love Kanji brings each kanji back right before you'd forget it.", "at": "card"},

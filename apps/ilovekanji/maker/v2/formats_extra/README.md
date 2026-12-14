@@ -9,7 +9,7 @@ Every new format carries **problem → solution in the app** (structures A/B/C, 
 `social-video-agent (apps/ilovekanji)/agent/AGENT.md`). The look is free – take it from what is viral now (animation, skits, POV, texting, game UI,
 before/after, ...) – but the solution part shows **real footage of the app**: define `clips(v, C)` in `lines.py`
 (`{"app": {"scene": "review"}}`, scenes in `../app_rec/record.gd`) and use `appPhone()` / `appScreen()` / `clipMoment()` in `format.js`.
-Reference: `app_fix/`. Voice C narrates; characters speak with `[mia]`-style tags (`D.speakers[id]` says who); the voice never describes
+Reference: `app_fix/`. Voice C narrates; characters speak with `[sofia]`-style tags (`D.speakers[id]` says who); the voice never describes
 the screen or explains the format. Old kanji-teaching formats (kanji_toons, was_a_picture, ...) stay usable but are no longer the goal.
 An add-on may define `data(v, C)` in `lines.py`: whatever it returns reaches `format.js` as `D.extra`.
 

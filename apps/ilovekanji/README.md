@@ -25,7 +25,7 @@ Mondays. Deleted formats: **Lock Screen** (2026-11-02), **Drawing v2** and **Tru
 **Quiz** and **Literal word** (2026-11-18) (their restore branches stayed in the old private repo social-kanji-maker).
 
 Every video: the **problem is on screen from the first frame**, big outlined captions, **voice C** narrates (characters inside a story
-speak with the cast: Mia, Jake, Emma, Leo, Sofia – `maker/narrate.py` → `CAST`), the voice never describes the screen and names only what
+speak with the cast: Jake, Leo, Sofia – `maker/narrate.py` → `CAST`; only the owner adds or removes voices), the voice never describes the screen and names only what
 the footage shows, the app is shown big with **no text on or near it**, the app's own sounds + native Japanese audio, music + effects mixed in
 (music ducks under the voice), and a **short outro (~2.5 s)**: logo, "I Love Kanji", **"7-DAY FREE TRIAL · LINK IN BIO"**, "+ FOLLOW FOR
 DAILY KANJI TIPS" and "Get it on Google Play" while voice C says the closing line. Captions are only the message + hashtags.

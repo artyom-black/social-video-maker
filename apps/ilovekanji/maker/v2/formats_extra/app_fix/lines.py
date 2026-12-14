@@ -5,7 +5,7 @@ Structures (owner, 2026-12-06):
   B  problem → solution in the app → CTA            (short, fast)
   C  problem → reason → solution in the app → CTA
 The problem (or the story) is the hook: on screen from frame 1. Voice C is the narrator; a story line can be a
-character ("[mia] ...", see maker/narrate.py CAST). The voice never describes the screen or explains the video.
+character ("[sofia] ...", see maker/narrate.py CAST). The voice never describes the screen or explains the video.
 
 The agent writes the whole thing in the daily plan as "script" (see README.md); without one a built-in script per
 app feature is used. Features (= which real app scene is recorded): plan, review, flashcard, quiz, radicals, drawing,
@@ -35,7 +35,7 @@ DEFAULTS = {
                           {"screen": "ALL OF N5 IN / *ABOUT 16 DAYS*", "say": "It builds your plan, and tells you when you'll finish N5.", "at": "plan_ready"},
                           {"screen": "DAY 1: / *5 NEW KANJI*", "say": "Then it just tells you what to do today.", "at": "home"}]},
     "radicals": {"structure": "A", "feature": "radicals",
-                 "story": {"screen": "", "say": "[mia] Every kanji looks like random lines to me."},
+                 "story": {"screen": "", "say": "[sofia] Every kanji looks like random lines to me."},
                  "problem": {"screen": "KANJI = / *RANDOM* / LINES?", "say": "Same. Until I saw they're built from pieces."},
                  "reason": {"screen": "人 + 木 = *休*", "say": "A person leaning on a tree. That's rest."},
                  "solution": [{"screen": "BUILD EVERY KANJI / FROM *REAL RADICALS*", "say": "In I Love Kanji you build them from real radicals, so every new one is just parts you know."}]},

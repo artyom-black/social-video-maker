@@ -6,8 +6,8 @@ FORMATS["app_fix"] = () => {
   const N = 'app_fix', X = D.extra || {}, beats = X.beats || [];
   const md = s => String(s || '').replace(/[\u3040-\u30ff\u3400-\u9fff]+/g, m => `<span class="jp">${m}</span>`).replace(/\*([^*]+)\*/g, '<span class="red">$1</span>');
   const SPK = D.speakers || {};
-  const NAMES = { mia: 'Mia', jake: 'Jake', emma: 'Emma', leo: 'Leo', sofia: 'Sofia' };
-  const COLORS = { mia: '#ff7a59', jake: '#3d7bff', emma: '#9b59ff', leo: '#18b47b', sofia: '#ff4f9a' };
+  const NAMES = { jake: 'Jake', leo: 'Leo', sofia: 'Sofia' };
+  const COLORS = { jake: '#3d7bff', leo: '#18b47b', sofia: '#ff4f9a' };
 
   // a stacked 1–3 line headline (each line fitted to the safe width)
   const block = (screen, y, size, t0, t1, opt = {}) => {

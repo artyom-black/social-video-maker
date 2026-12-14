@@ -247,7 +247,7 @@ def dur(p):
 
 
 def _speaker(text):
-    """Who says a line: 'C' (voice C, the narrator) or a cast name for '[mia] ...' lines (see narrate.CAST)."""
+    """Who says a line: 'C' (voice C, the narrator) or a cast name for '[sofia] ...' lines (see narrate.CAST)."""
     import re
     m = re.match(r"^\s*\[([a-z]+)\]\s*", text or "")
     return m.group(1) if m else "C"
