@@ -394,7 +394,7 @@ function editCam(t) {            // -> {x, y, s, r, blur, axis, flash}
   SHAKES.forEach(k => { const d = t - k.t; if (d < 0 || d > k.dur) return; const a = k.str * Math.pow(1 - d / k.dur, 2);
     x += Math.sin(d * 83) * 26 * a; y += Math.cos(d * 71) * 20 * a; r += Math.sin(d * 57) * 1.6 * a; });
   PUNCHES.forEach(p => { const k = Math.min(ex(P(t, p.t0, p.t0 + .12)), 1 - eio(P(t, p.t1, p.t1 + .18))); if (k <= 0) return;
-    const sz = lerp(1, p.s, k); s *= sz; x += (540 - p.x) * (sz - 1) * .92; y += (900 - p.y) * (sz - 1) * .92;
+    const sz = lerp(1, p.s, k); s *= sz; x += (540 - p.x) * sz * k; y += (900 - p.y) * sz * k;   // the punch point ends up at the centre of the frame (camera origin 540, 900)
     const v = t < p.t0 + .12 ? 1 - P(t, p.t0, p.t0 + .12) : t > p.t1 ? 1 - P(t, p.t1, p.t1 + .18) : 0; blur = Math.max(blur, v * 6); axis = 'y'; });
   WHIPS.forEach(w => { const d = t - w.t; if (d > -.1 && d < .13) blur = Math.max(blur, 60 * (1 - Math.abs(d) / (d < 0 ? .1 : .13))); });
   ZOOMS.forEach(zc => { const d = t - zc; if (d > -.12 && d < .16) { blur = Math.max(blur, 18 * (1 - Math.abs(d) / .16)); axis = 'y'; } });
