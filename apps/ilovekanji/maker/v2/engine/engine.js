@@ -358,6 +358,139 @@ function screenHook(id, h0, fallback, style, end) {
 }
 const wordTime = (id, word, t0, last) => { const txt = D.lines[id] || '', lw = word.toLowerCase(), lt = txt.toLowerCase(); const i = last ? lt.lastIndexOf(lw) : lt.indexOf(lw); return t0 + VO(id) * Math.max(0, i) / Math.max(1, txt.length) * .92; };
 
+
+// ================================================================= EDIT KIT (agent, 2026-12-17: "a TikTok edit, not a slideshow")
+// Camera moves that feel like a real edit, all on the video's own time line (work with raw: true videos too):
+//   shake(t, str, dur)            impact shake that decays (str 1 = strong)
+//   flash(t, {color, dur, o})     a flash frame (white on the drop, red on a fail)
+//   punch(t0, t1, {s, x, y})      punch-in zoom that snaps in, holds on the point (x, y) and snaps out
+//   whip(t, dir)                  (existing) now with real DIRECTIONAL motion blur; zoomCut(t) gets a zoom blur
+//   ramp([[t, rate], ...])        speed ramp: returns f(t) -> story time (slow-mo 0.25, then snap 2.5 …) for your animations
+//   wipe(e, t0, dur, dir)         mask reveal of an element (left/right/up/down/circle)
+//   toon({...})                   a shaded, outlined cartoon character whose face acts (see below)
+const SHAKES = [], PUNCHES = [], FLASHES = [];
+const shake = (t, str = 1, dur = .45) => { SHAKES.push({ t, str, dur }); };
+const flash = (t, { color = '#ffffff', dur = .3, o = .9 } = {}) => { FLASHES.push({ t, color, dur, o }); };
+const punch = (t0, t1, { s = 1.22, x = 540, y = 900 } = {}) => { PUNCHES.push({ t0, t1, s, x, y }); ev(t0 - .06, 'swish'); };
+// punchK(t): 0..1 how far a punch-in is zoomed now – fade your headline with o: 1 - punchK(t) (zoomed text would leave the safe zone / cover the hero)
+const punchK = t => PUNCHES.reduce((m, p) => Math.max(m, Math.min(ex(P(t, p.t0 - .04, p.t0 + .12)), 1 - eio(P(t, p.t1 - .04, p.t1 + .18)))), 0);
+// hud(e): take an element out of the camera (no shake / zoom / whip blur) – steady captions like a phone editor's text layer
+const hud = e => { $('root').insertBefore(e, $('flash')); e.dataset.hud = 1; return e; };
+function ramp(keys) {            // keys: [[videoTime, rate from then on], ...] (rate 1 before the first key)
+  const K = [...keys].sort((a, b) => a[0] - b[0]);
+  return t => { let st = 0, pt = 0, r = 1; for (const [kt, kr] of K) { if (t <= kt) break; st += (kt - pt) * r; pt = kt; r = kr; } return st + (t - pt) * r; };
+}
+function wipe(e, t0, dur = .35, dir = 'left') {
+  add(t => { const k = eio(P(t, t0, t0 + dur)), q = ((1 - k) * 100).toFixed(1);
+    e.style.clipPath = k >= 1 ? 'none' : dir === 'circle' ? `circle(${(k * 75).toFixed(1)}% at 50% 50%)` : dir === 'left' ? `inset(0 ${q}% 0 0)` : dir === 'right' ? `inset(0 0 0 ${q}%)` : dir === 'up' ? `inset(${q}% 0 0 0)` : `inset(0 0 ${q}% 0)`; });
+}
+// motion-blur filters (directional Gaussian), used by whips / zoom cuts / your own fast moves: e.style.filter = mblur(px, 'x')
+(() => { const sv = document.createElementNS(NS, 'svg'); sv.setAttribute('width', 0); sv.setAttribute('height', 0); sv.style.position = 'absolute';
+  sv.innerHTML = '<filter id="mbx" x="-20%" y="-5%" width="140%" height="110%"><feGaussianBlur stdDeviation="0 0"/></filter><filter id="mby" x="-5%" y="-20%" width="110%" height="140%"><feGaussianBlur stdDeviation="0 0"/></filter>';
+  document.body.appendChild(sv); })();
+const mblur = (px, axis = 'x') => { if (px < .6) return 'none'; const f = document.querySelector('#mb' + axis + ' feGaussianBlur'); f.setAttribute('stdDeviation', axis === 'x' ? `${px.toFixed(1)} 0` : `0 ${px.toFixed(1)}`); return `url(#mb${axis})`; };
+function editCam(t) {            // -> {x, y, s, r, blur, axis, flash}
+  let x = 0, y = 0, s = 1, r = 0, blur = 0, axis = 'x';
+  SHAKES.forEach(k => { const d = t - k.t; if (d < 0 || d > k.dur) return; const a = k.str * Math.pow(1 - d / k.dur, 2);
+    x += Math.sin(d * 83) * 26 * a; y += Math.cos(d * 71) * 20 * a; r += Math.sin(d * 57) * 1.6 * a; });
+  PUNCHES.forEach(p => { const k = Math.min(ex(P(t, p.t0, p.t0 + .12)), 1 - eio(P(t, p.t1, p.t1 + .18))); if (k <= 0) return;
+    const sz = lerp(1, p.s, k); s *= sz; x += (540 - p.x) * (sz - 1) * .92; y += (900 - p.y) * (sz - 1) * .92;
+    const v = t < p.t0 + .12 ? 1 - P(t, p.t0, p.t0 + .12) : t > p.t1 ? 1 - P(t, p.t1, p.t1 + .18) : 0; blur = Math.max(blur, v * 6); axis = 'y'; });
+  WHIPS.forEach(w => { const d = t - w.t; if (d > -.1 && d < .13) blur = Math.max(blur, 60 * (1 - Math.abs(d) / (d < 0 ? .1 : .13))); });
+  ZOOMS.forEach(zc => { const d = t - zc; if (d > -.12 && d < .16) { blur = Math.max(blur, 18 * (1 - Math.abs(d) / .16)); axis = 'y'; } });
+  let fl = null; FLASHES.forEach(f => { const d = t - f.t; if (d >= 0 && d < f.dur) { const o = f.o * Math.pow(1 - d / f.dur, 1.6); if (!fl || o > fl.o) fl = { o, color: f.color }; } });
+  return { x, y, s, r, blur, axis, fl };
+}
+
+// ---------------------------------------------------------------- toon(): a polished cartoon character (agent, 2026-12-17)
+// Shaded body + head with outlines and rim light, hair styles, eyes with iris + highlight + eyelids (auto blink), acting brows,
+// mouths that lip-flap while talking, two arms that pose. Not clip art: one rig, many people (colours, hair, outfit).
+//   const c = toon({ skin, hair, style: 'short'|'bob'|'spiky'|'bun'|'long', shirt, shirt2, collar, glasses, cls: 'hero' });
+//   add(t => c.pose(t, { x, y, s, r, mood, look: [dx, dy], talk: bool, armL: deg, armR: deg, sq, lean, o }));
+//   moods: neutral happy grin shock sad angry smug panic think sleepy side   (x, y = top-left of the 420×640 box, feet at y+640)
+function toon({ skin = '#f2c6a0', hair = '#2b1d16', style = 'short', shirt = '#3f6fd8', shirt2, collar = '#ffffff', glasses = false, cls = '', blush = true, seed = 1 } = {}) {
+  const id = 'tn' + (++toon.n), dk = shade(shirt, -.28), sk2 = shade(skin, -.18), hr2 = shade(hair, .25), s2 = shirt2 || shade(shirt, .18);
+  const hairBack = { short: '', bob: `<path d="M98 150 Q90 300 120 330 L300 330 Q330 300 322 150 Z" fill="${hair}" stroke="#1a1216" stroke-width="6"/>`,
+    long: `<path d="M92 150 Q70 360 110 430 L310 430 Q350 360 328 150 Z" fill="${hair}" stroke="#1a1216" stroke-width="6"/>`, spiky: '', bun: `<circle cx="210" cy="52" r="46" fill="${hair}" stroke="#1a1216" stroke-width="6"/>` }[style] || '';
+  const hairFront = { short: `<path d="M104 190 Q100 70 210 64 Q322 70 316 190 Q300 128 250 122 Q200 150 150 120 Q112 140 104 190Z" fill="${hair}" stroke="#1a1216" stroke-width="6"/>`,
+    bob: `<path d="M100 220 Q92 66 210 60 Q330 66 320 220 Q312 140 268 120 Q210 160 150 116 Q108 140 100 220Z" fill="${hair}" stroke="#1a1216" stroke-width="6"/>`,
+    long: `<path d="M98 230 Q90 62 210 58 Q330 62 322 230 Q314 130 210 112 Q160 118 98 230Z" fill="${hair}" stroke="#1a1216" stroke-width="6"/>`,
+    spiky: `<path d="M100 196 L88 110 L140 128 L150 52 L196 110 L230 40 L254 112 L300 62 L300 130 L338 120 L318 196 Q290 140 210 136 Q130 140 100 196Z" fill="${hair}" stroke="#1a1216" stroke-width="6" stroke-linejoin="round"/>`,
+    bun: `<path d="M102 200 Q98 76 210 70 Q322 76 318 200 Q300 120 210 116 Q120 120 102 200Z" fill="${hair}" stroke="#1a1216" stroke-width="6"/>` }[style];
+  const e = mk(`<svg viewBox="0 0 420 640" width="420" height="640" style="overflow:visible;display:block">
+   <defs><radialGradient id="${id}f" cx=".42" cy=".38" r=".7"><stop offset="0" stop-color="${shade(skin, .08)}"/><stop offset=".75" stop-color="${skin}"/><stop offset="1" stop-color="${sk2}"/></radialGradient>
+    <linearGradient id="${id}b" x1="0" x2="1"><stop offset="0" stop-color="${s2}"/><stop offset=".6" stop-color="${shirt}"/><stop offset="1" stop-color="${dk}"/></linearGradient>
+    <linearGradient id="${id}h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${hr2}"/><stop offset="1" stop-color="${hair}"/></linearGradient></defs>
+   <ellipse cx="210" cy="630" rx="150" ry="18" fill="rgba(0,0,0,.22)"/>
+   <g class="body">
+    <g class="armL" style="transform-origin:120px 410px"><path d="M126 400 Q70 470 84 560" stroke="${dk}" stroke-width="52" stroke-linecap="round" fill="none"/><path d="M126 400 Q70 470 84 560" stroke="url(#${id}b)" stroke-width="40" stroke-linecap="round" fill="none"/><ellipse cx="84" cy="572" rx="30" ry="28" fill="url(#${id}f)" stroke="#1a1216" stroke-width="5"/></g>
+    <g class="armR" style="transform-origin:300px 410px"><path d="M294 400 Q350 470 336 560" stroke="${dk}" stroke-width="52" stroke-linecap="round" fill="none"/><path d="M294 400 Q350 470 336 560" stroke="url(#${id}b)" stroke-width="40" stroke-linecap="round" fill="none"/><ellipse cx="336" cy="572" rx="30" ry="28" fill="url(#${id}f)" stroke="#1a1216" stroke-width="5"/></g>
+    <path d="M110 640 Q100 420 150 380 Q210 356 270 380 Q320 420 310 640 Z" fill="url(#${id}b)" stroke="#1a1216" stroke-width="6"/>
+    <path d="M176 372 L210 420 L244 372" fill="${collar}" stroke="#1a1216" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M150 400 Q140 520 150 630" stroke="rgba(255,255,255,.22)" stroke-width="14" fill="none" stroke-linecap="round"/>
+   </g>
+   <g class="head" style="transform-origin:210px 330px">
+    ${hairBack.replace(/fill="[^"]+"/, `fill="url(#${id}h)"`)}
+    <rect x="186" y="300" width="48" height="70" rx="20" fill="${sk2}"/>
+    <ellipse cx="96" cy="212" rx="24" ry="32" fill="url(#${id}f)" stroke="#1a1216" stroke-width="5"/><ellipse cx="324" cy="212" rx="24" ry="32" fill="url(#${id}f)" stroke="#1a1216" stroke-width="5"/>
+    <ellipse cx="210" cy="200" rx="116" ry="130" fill="url(#${id}f)" stroke="#1a1216" stroke-width="6"/>
+    <path d="M120 150 Q150 90 230 84" stroke="rgba(255,255,255,.35)" stroke-width="12" fill="none" stroke-linecap="round"/>
+    ${blush ? `<ellipse cx="140" cy="250" rx="24" ry="13" fill="#ff7a8a" opacity=".35"/><ellipse cx="280" cy="250" rx="24" ry="13" fill="#ff7a8a" opacity=".35"/>` : ''}
+    <g class="eyes">${[160, 260].map((cx, i) => `<g class="eye${i}" style="transform-origin:${cx}px 205px"><ellipse cx="${cx}" cy="205" rx="30" ry="36" fill="#fff" stroke="#1a1216" stroke-width="5"/>
+      <g class="iris${i}"><circle cx="${cx}" cy="210" r="19" fill="#3a2a22"/><circle cx="${cx}" cy="210" r="10" fill="#0c0808"/><circle cx="${cx + 7}" cy="202" r="6" fill="#fff"/><circle cx="${cx - 6}" cy="216" r="2.6" fill="#fff" opacity=".8"/></g>
+      <rect class="lid${i}" x="${cx - 34}" y="164" width="68" height="0" fill="${shade(skin, -.06)}" stroke="#1a1216" stroke-width="4"/></g>`).join('')}</g>
+    ${glasses ? `<g fill="none" stroke="#1a1216" stroke-width="7"><circle cx="160" cy="206" r="44"/><circle cx="260" cy="206" r="44"/><path d="M204 204 Q210 196 216 204"/></g>` : ''}
+    <path class="browL" d="M128 150 Q160 136 190 148" stroke="${shade(hair, -.2)}" stroke-width="11" stroke-linecap="round" fill="none" style="transform-origin:160px 146px"/>
+    <path class="browR" d="M230 148 Q260 136 292 150" stroke="${shade(hair, -.2)}" stroke-width="11" stroke-linecap="round" fill="none" style="transform-origin:260px 146px"/>
+    <path d="M204 230 Q196 252 212 256" stroke="${sk2}" stroke-width="6" fill="none" stroke-linecap="round"/>
+    <path class="mouth" d="" fill="#7a1f2b" stroke="#1a1216" stroke-width="5" stroke-linejoin="round"/>
+    <path class="tooth" d="" fill="#fff"/>
+    ${hairFront.replace(/fill="[^"]+"/, `fill="url(#${id}h)"`)}
+   </g></svg>`, cls);
+  e.dataset.z = 30;
+  const q = c => e.querySelector('.' + c), head = q('head'), body = q('body'), armL = q('armL'), armR = q('armR'), mouth = q('mouth'), tooth = q('tooth'), bL = q('browL'), bR = q('browR');
+  const irises = [q('iris0'), q('iris1')], lids = [q('lid0'), q('lid1')], eyes = [q('eye0'), q('eye1')];
+  const M = { neutral: [0, 0, 'flat', 1, 0], happy: [-4, 6, 'smile', 1, 0], grin: [-8, 10, 'grin', .95, 0], shock: [-22, 0, 'O', 1.18, 0], sad: [8, -18, 'frown', .95, .25],
+    angry: [10, 22, 'grit', 1, .3], smug: [-6, 12, 'smirk', .9, .45], panic: [-20, -14, 'wail', 1.2, 0], think: [-14, 8, 'side', 1, .15], sleepy: [4, 0, 'flat', 1, .6], side: [0, 0, 'flat', 1, .2] };
+  const mouths = { flat: 'M180 282 Q210 288 240 282', smile: 'M170 272 Q210 312 250 272 Q210 292 170 272Z', grin: 'M160 266 Q210 330 260 266 Z', O: 'M190 286 Q210 250 230 286 Q210 322 190 286Z',
+    frown: 'M180 296 Q210 270 240 296', grit: 'M172 278 L248 278 L244 300 L176 300Z', smirk: 'M182 286 Q226 292 252 268', wail: 'M168 300 Q210 240 252 300 Q210 336 168 300Z', side: 'M196 288 Q222 290 244 280' };
+  toon.blinkSeed = (toon.blinkSeed || 0) + 1.7;
+  const bs = toon.blinkSeed;
+  return { e, head, armL, armR, pose(t, { x = 0, y = 0, s = 1, r = 0, mood = 'neutral', look = [0, 0], talk = false, armL: aL = 0, armR: aR = 0, sq = 0, lean = 0, o = 1, flip = false } = {}) {
+    const m = M[mood] || M.neutral, bob = Math.sin(t * 2.2 + bs) * 4;
+    const ph = (t * .37 + bs * .13) % 1, blink = ph < .035 ? Math.sin(ph / .035 * Math.PI) : 0;
+    const lid = Math.max(m[4], blink);
+    lids.forEach((l, i) => l.setAttribute('height', (lid * 76).toFixed(1)));
+    eyes.forEach(ey => ey.style.transform = `scale(${m[3]})`);
+    irises.forEach(ir => ir.setAttribute('transform', `translate(${(look[0] * 12).toFixed(1)},${(look[1] * 10).toFixed(1)})`));
+    bL.style.transform = `translateY(${m[0]}px) rotate(${m[1]}deg)`; bR.style.transform = `translateY(${m[0]}px) rotate(${-m[1]}deg)`;
+    let md = mouths[m[2]] || mouths.flat;
+    if (talk) { const o2 = Math.abs(Math.sin(t * 17 + bs)) * .8 + .2 * Math.abs(Math.sin(t * 7)); md = `M178 280 Q210 ${(280 - 6 * o2).toFixed(1)} 242 280 Q210 ${(282 + 38 * o2).toFixed(1)} 178 280Z`; }
+    mouth.setAttribute('d', md); mouth.setAttribute('fill', md.endsWith('Z') ? '#7a1f2b' : 'none');
+    tooth.setAttribute('d', m[2] === 'grin' && !talk ? 'M172 270 L248 270 L240 282 L180 282Z' : m[2] === 'grit' && !talk ? 'M176 281 L244 281 L244 297 L176 297Z' : '');
+    head.style.transform = `rotate(${(lean * 10 + Math.sin(t * 1.6 + bs) * 2 + (talk ? Math.sin(t * 9) * 1.5 : 0)).toFixed(2)}deg) translateY(${(bob * .5).toFixed(1)}px)`;
+    armL.style.transform = `rotate(${aL}deg)`; armR.style.transform = `rotate(${-aR}deg)`;
+    body.style.transform = `translateY(${(bob * .3).toFixed(1)}px)`;
+    e.style.transformOrigin = '210px 640px';
+    T(e, { x, y: y + bob * .2, s, r: r + lean * 3, o });
+    e.firstElementChild.style.transform = `scale(${flip ? -1 : 1},1) scale(${(1 + sq * .12).toFixed(3)},${(1 - sq * .12).toFixed(3)})`;
+    e.firstElementChild.style.transformOrigin = '210px 640px';
+  } };
+}
+toon.n = 0;
+function shade(hex, k) {     // lighten (k > 0) / darken (k < 0) a #rrggbb colour
+  const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const f = c => Math.round(k >= 0 ? c + (255 - c) * k : c * (1 + k));
+  return '#' + [f(r), f(g), f(b)].map(c => clamp(c, 0, 255).toString(16).padStart(2, '0')).join('');
+}
+// bokeh(n, colors, {z}): soft out-of-focus light discs drifting in depth – parallax against the camera
+function bokeh(n = 14, colors = ['#ffffff'], { y0 = 0, y1 = 1920, z = 5, t0 = -1, t1 = 999, op = .35 } = {}) {
+  const L = Array.from({ length: n }, (_, i) => { const d = .3 + rnd() * .7, sz = 60 + d * 180; const c = colors[i % colors.length];
+    const e = mk('', '', CAM, `width:${sz}px;height:${sz}px;border-radius:50%;background:radial-gradient(circle,${c} 0,${c}55 45%,transparent 70%);filter:blur(${(6 + (1 - d) * 10).toFixed(0)}px)`); e.dataset.z = z;
+    return { e, x: rnd() * 1080, y: y0 + rnd() * (y1 - y0), d, sz, ph: rnd() * 6 }; });
+  add(t => L.forEach(b => { if (t < t0 || t > t1) return T(b.e, { o: 0 }); T(b.e, { x: b.x - b.sz / 2 + Math.sin(t * .4 * b.d + b.ph) * 60 * b.d, y: b.y - b.sz / 2 - t * 30 * b.d, o: op * (.5 + .5 * Math.sin(t * 1.3 + b.ph)) }); }));
+}
+
 // ================================================================= FORMATS
 const FORMATS = {};
 
@@ -493,10 +626,12 @@ function seek(t) {
   if (FMT.bg === false) BG.clearRect(0, 0, 1080, 1920); else drawBG(t, x);   // { bg: false }: the video paints its own world
   ITEMS.forEach(f => f(t));
   drawFX(t, FMT.paper && t >= FMT.paper[0] && t < FMT.paper[1]);
+  const E = editCam(t); x += E.x; y += E.y; rz += E.r; s *= E.s;
   CAM.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${rz.toFixed(2)}deg) scale(${s.toFixed(4)})`;
-  CAM.style.filter = 'none';
+  CAM.style.filter = mblur(E.blur, E.axis);
   let fl = 0, fy = 860; HITS.forEach(h => { const d = t - h.t; if (d >= 0 && d < .5 && h.str * Math.exp(-d * 9) > fl) { fl = h.str * Math.exp(-d * 9); fy = h.y; } });
-  const fe = $('flash'); fe.style.opacity = 0;
+  const fe = $('flash'); fe.style.opacity = E.fl ? E.fl.o.toFixed(3) : 0;
+  if (E.fl) { fe.style.background = E.fl.color; return; }
   fe.style.background = `radial-gradient(circle at 540px ${fy}px,rgba(255,255,255,.95) 0,rgba(255,180,186,.55) 260px,rgba(255,200,205,0) 760px)`;
 }
 Promise.all([document.fonts.ready, new Promise(r => document.readyState === 'complete' ? r() : window.addEventListener('load', r)), ...FIRE.map(im => im.decode().catch(() => 0)),
