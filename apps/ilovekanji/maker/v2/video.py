@@ -93,14 +93,14 @@ def render(D, out_mp4, work, cover_jpg=None, cover_t=1.2):
         dur = pg.evaluate("window.DUR"); E = {"dur": dur, "drop": pg.evaluate("window.DROP"), "events": pg.evaluate("window.EVENTS")}
         cuts = pg.evaluate("window.CUTS || []")
         enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "image2pipe", "-framerate", str(FPS), "-c:v", "mjpeg", "-i", "-",
-                                "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-maxrate", "9M", "-bufsize", "18M", "-pix_fmt", "yuv420p", raw],
+                                "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-maxrate", "14M", "-bufsize", "28M", "-pix_fmt", "yuv420p", raw],
                                stdin=subprocess.PIPE)
         small, bad, over, ovl = [], {}, {}, {}
         n = int(dur * FPS)
         for i in range(n):
             t = i / FPS
             pg.evaluate(f"seek({t})")
-            jpg = pg.screenshot(type="jpeg", quality=93)
+            jpg = pg.screenshot(type="jpeg", quality=96)
             enc.stdin.write(jpg)
             if i % 3 == 0:
                 small.append(np.asarray(Image.open(BytesIO(jpg)).convert("L").resize((108, 192)), np.float32))

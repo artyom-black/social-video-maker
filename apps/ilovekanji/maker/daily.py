@@ -8,7 +8,7 @@ import csv, datetime, json, os, shutil, sys, time, traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "v2"))
 sys.path.insert(0, HERE)
-import planner, video, posts, recipes
+import planner, video, posts, recipes, lengths
 from post_text import post_block
 
 ROOT = os.path.dirname(HERE)
@@ -147,10 +147,17 @@ def main():
             retry(slot, v, attempt)
             continue
         made.append(v)
-        blocks.append(post_block(len(made), name + ".mp4", posts.captions(v, R, (date - planner.START).days, used_caps), SOUND, SOUND))
+        blocks.append((len(made), mp4, name + ".mp4", posts.captions(v, R, (date - planner.START).days, used_caps)))
         log.append(("info", f"video {slot}: {name} ({rep['duration']:.1f}s) hook {v['hook']['id']} – " + " / ".join(lines.values())[:300]))
         print(f"made {name} in {(time.time() - t0) / 60:.1f} min", flush=True)
 
+    # every video its own length in whole seconds: the owner finds it in the phone's gallery by its length (lengths.py)
+    try:
+        lens = lengths.make_unique([mp4 for _, mp4, _, _ in blocks])
+        log.append(("info", "lengths (as the phone shows them): " + ", ".join(f"video {k}: {lens[mp4]}" for k, mp4, _, _ in blocks)))
+    except Exception as ex:
+        lens = {}; log.append(("warn", f"could not give every video its own length: {ex}"))
+    blocks = [post_block(k, f, caps, SOUND, SOUND, lens.get(mp4)) for k, mp4, f, caps in blocks]
     errs = [m.split("\n")[0] for l, m in log if l == "error"]
     with open(os.path.join(OUT, f"notes_{date}.md"), "w", encoding="utf-8") as f:
         if made:

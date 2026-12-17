@@ -75,6 +75,40 @@ function appScreen(name, t0, t1, { from = 0, rate = 1, sound = true, gain = .9, 
   return { e, at: m => t0 + (clipMoment(name, m) - from) / rate };
 }
 
+// The app as the hero of the payoff (owner, 2026-12-17: "the app is cut off the screen and looks bad"): a real phone –
+// black bezel, island – ALWAYS fully inside the frame (bezel 410..1876 px), big (screen ≈ 800 px wide), sharp, alive
+// (springs in, breathes slightly so it never looks frozen). zoom: [{at: 'flip' | seconds, x, y, s, hold}] punches the
+// camera INTO the screen at a clip moment (x, y = the point of the 1080×1920 app screen to zoom on, s = zoom ≥ 1.2,
+// hold = seconds) – the TikTok "zoom on the action" edit. Hide your headline while zoomed: o: 1 - A.zoomK(t).
+// Returns {e, at(moment) -> video time, zoomK(t) -> 0..1, box: {top: 410, bottom: 1876}}.
+function appShow(name, t0, t1, { from = 0, rate = 1, sound = true, gain = .9, clipAt, zoom = [], enter = 'rise', S = .74 } = {}) {
+  const BZ = 30, TOP = 410, cy = TOP + (1920 + 2 * BZ) * S / 2, Y = cy - 960;
+  const bez = mk(`<div style="position:absolute;left:0;top:0;width:${1080 + 2 * BZ}px;height:${1920 + 2 * BZ}px;border-radius:120px;background:linear-gradient(145deg,#2a2c33,#0b0c10 40%,#1b1d22);box-shadow:0 60px 120px rgba(10,15,40,.45),inset 0 0 0 4px #3a3d46"></div>
+    <div style="position:absolute;left:${540 + BZ - 110}px;top:${BZ + 26}px;width:220px;height:58px;border-radius:29px;background:#050507"></div>`, '', CAM, `width:${1080 + 2 * BZ}px;height:${1920 + 2 * BZ}px`);
+  bez.dataset.z = 39;
+  const tm = m => typeof m === 'number' ? m : t0 + (clipMoment(name, m, 0) - from) / rate;
+  const Z = zoom.map(z => ({ ...z, t: tm(z.at), hold: z.hold || 1.4, s: Math.max(1.05, z.s || 1.35) }));
+  const zoomK = t => { let k = 0; for (const z of Z) { const a = eio(P(t, z.t - .25, z.t + .05)), b = 1 - eio(P(t, z.t + z.hold, z.t + z.hold + .3)); k = Math.max(k, Math.min(a, b)); } return k; };
+  const zAt = t => { let best = null, bk = 0; for (const z of Z) { const a = eio(P(t, z.t - .25, z.t + .05)), b = 1 - eio(P(t, z.t + z.hold, z.t + z.hold + .3)), k = Math.min(a, b); if (k > bk) { bk = k; best = z; } } return [best, bk]; };
+  const place = t => {
+    const k = enter === 'none' ? 1 : spring(P(t, t0 - .05, t0 + .55)), kin = Math.min(1, k), out = eo(P(t, t1 - .12, t1 + .2));
+    let s = S * (enter === 'pop' ? .55 + .45 * k : 1) * (1 + .012 * Math.sin((t - t0) * 1.3)), x = 0, y = Y + Math.sin((t - t0) * 1.1) * 5;
+    if (enter === 'rise') y += (1 - kin) * 1400;
+    const [z, zk] = zAt(t);
+    if (z && zk > 0) {            // keep the zoom point at the centre of the frame (x 540, y 1000)
+      const sz = S * z.s, fx = (z.x ?? 540), fy = (z.y ?? 960);
+      const zx = 540 - 540 - (fx - 540) * sz, zy = 1000 - 960 - (fy - 960) * sz;
+      x = lerp(x, zx, zk); y = lerp(y, zy, zk); s = lerp(s, sz, zk);
+    }
+    return { x, y: y + out * 90, s, r: enter === 'rise' ? (1 - kin) * 5 : 0, o: clamp(k * 4) * (1 - out) };
+  };
+  const A = appScreen(name, t0, t1, { from, rate, sound, gain, clipAt, place, rounded: true });
+  A.e.style.borderRadius = '92px';
+  add(t => { if (t < t0 - .6 || t > t1 + .6) return T(bez, { o: 0 }); const p = place(t); T(bez, { ...p, x: p.x - BZ, y: p.y - BZ }); });
+  Z.forEach(z => { ev(z.t - .25, 'whoosh'); hit(z.t, .35, 1000); });
+  return { e: A.e, at: A.at, zoomK, box: { top: TOP, bottom: TOP + (1920 + 2 * BZ) * S } };
+}
+
 // Text for videos that build their own look (Claude's videos): one line that SHRINKS to fit its width (never wraps,
 // never leaves the safe zone). txt(html, {w, size, color, weight, css}) -> element with class "txt" (checked by the maker).
 function txt(html, { w = 760, size = 80, color = INK, weight = 900, css = '', font = '"Inter Display"' } = {}) {

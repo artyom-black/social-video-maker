@@ -311,7 +311,7 @@ def app_clips(wanted, work):
         mp4 = os.path.join(work, f"{name}.mp4")
         meta = REC.record(scene, mp4, **{k: str(v) for k, v in spec.items()})
         fdir = os.path.join(work, name); os.makedirs(fdir, exist_ok=True)
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", mp4, "-vf", "scale=810:1440:flags=lanczos", "-q:v", "3",
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", mp4, "-vf", "scale=810:1440:flags=lanczos", "-q:v", "2",
                         os.path.join(fdir, "%04d.jpg")], check=True)
         wav = os.path.join(work, f"{name}.wav")
         has_audio = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", mp4],
