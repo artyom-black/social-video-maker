@@ -18,6 +18,7 @@ import video, audio
 import content as C
 import record as REC
 from post_text import post_block
+import lengths
 
 GAME = os.environ.get("GAME_DIR", os.path.join(ROOT, "game"))
 AGENT = os.environ.get("AGENT_DIR", "")
@@ -170,10 +171,17 @@ def main():
         made.append(idea)
         cap = idea["caption"].strip()
         tags = idea.get("hashtags", TAGS)
-        blocks.append(post_block(len(made), name + ".mp4", [("TikTok", cap, tags), ("Instagram", cap, tags)], SOUND, SOUND))
+        blocks.append((len(made), mp4, name + ".mp4", [("TikTok", cap, tags), ("Instagram", cap, tags)]))
         log.append(("info", f"video {slot}: {name} ({rep['duration']:.1f}s) – " + " / ".join(lines.values())[:300]))
         print(f"made {name} in {(time.time() - t0) / 60:.1f} min", flush=True)
 
+    # every video its own length in whole seconds: the owner finds it in the phone's gallery by its length (lengths.py)
+    try:
+        lens = lengths.make_unique([mp4 for _, mp4, _, _ in blocks])
+        log.append(("info", "lengths (as the phone shows them): " + ", ".join(f"video {k}: {lens[mp4]}" for k, mp4, _, _ in blocks)))
+    except Exception as ex:
+        lens = {}; log.append(("warn", f"could not give every video its own length: {ex}"))
+    blocks = [post_block(k, f, caps, SOUND, SOUND, lens.get(mp4)) for k, mp4, f, caps in blocks]
     errs = [m.split("\n")[0] for l, m in log if l == "error"]
     with open(os.path.join(OUT, f"notes_{date}.md"), "w", encoding="utf-8") as f:
         if made: f.write(f"# Horde Hunter videos – {date}\n\n" + "\n".join(blocks) + "\n")
