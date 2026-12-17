@@ -621,7 +621,7 @@ function seek(t) {
     if (A.kind === 0) s *= 1 + .025 * q; else if (A.kind === 1) { x += 18 * q; rz += 1.0 * q; } else if (A.kind === 2) s *= 1 + .02 * q; else { x -= 18 * q; rz -= 1.0 * q; } });
   s = Math.min(s, 1.07); x = clamp(x, -22, 22);
   HITS.forEach(h => { const d = t - h.t; if (d >= 0 && d < .6) s *= 1 + .06 * h.str * Math.exp(-d * 9) * Math.sin(Math.min(d * 24, Math.PI / 2)); });
-  WHIPS.forEach(w => { const d = t - w.t; if (d > -.1 && d < .13) { if (d < 0) x += -w.dir * eo((d + .1) / .1) * 1100; else x += w.dir * (1 - eo(d / .13)) * 1100; } });
+  WHIPS.forEach(w => { const d = t - w.t; if (d > -.1 && d < .13) { const L = FMT.raw ? 420 : 1100; if (d < 0) x += -w.dir * eo((d + .1) / .1) * L; else x += w.dir * (1 - eo(d / .13)) * L; } });   // raw videos (own worlds): a shorter slide, the motion blur sells the speed, no frame edge shows
   ZOOMS.forEach(zc => { const d = t - zc; if (d > -.12 && d < .16) { if (d < 0) s *= 1 + Math.pow((d + .12) / .12, 2) * .7; else s *= 1 - (1 - eo(d / .16)) * .3; } });
   if (FMT.bg === false) BG.clearRect(0, 0, 1080, 1920); else drawBG(t, x);   // { bg: false }: the video paints its own world
   ITEMS.forEach(f => f(t));
