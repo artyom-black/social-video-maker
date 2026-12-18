@@ -402,13 +402,38 @@ function editCam(t) {            // -> {x, y, s, r, blur, axis, flash}
   return { x, y, s, r, blur, axis, fl };
 }
 
+// appTitle(A, html, t0, t1, {y, size, color, w, css}) – the one headline line above an appShow() phone that can NEVER touch the app
+// (agent, 2026-12-18: 12-18 video 3 was rejected for "text covers the app" – a headline faded with 1 - zoomK was still >50 % visible
+// while the phone already grew into it). Hidden hard (o 0) while the phone zooms, while a punch-in runs, while the phone enters, and
+// whenever the phone's real box comes within 40 px of the headline. Returns the element.
+function appTitle(A, html, t0, t1, { y = 280, size = 62, color = INK, w = 720, css = '' } = {}) {
+  const e = txt(html, { w, size, color, css });
+  add(t => {
+    if (t < t0 + .45 || t > t1 - .25 || A.zoomK(t) > .001 || punchK(t) > .001) return T(e, { o: 0 });
+    const k = ex(P(t, t0 + .45, t0 + .7));
+    let clear = true; try { const p = A.e.getBoundingClientRect(), r = e.getBoundingClientRect(); if (p.width > 4 && r.height > 4 && p.top < r.bottom + 40 && p.bottom > r.top - 40) clear = false; } catch (_) {}
+    T(e, { x: 540 - w / 2, y: y + (1 - k) * 30, o: clear ? Math.max(k, k > .02 ? .55 : 0) : 0 });
+  });
+  return e;
+}
+// leak(t, {dur, colors, dir}) – a film light leak: a warm blurred glow that sweeps across the frame (screen blend), for the drop /
+// a scene change / a memory (agent, 2026-12-18). Sits above the camera (no shake), below the flash frame.
+function leak(t0, { dur = .9, colors = ['#ff9a3c', '#ff3c7a', '#ffe07a'], dir = 1, o = .75 } = {}) {
+  const e = document.createElement('div'); e.style.cssText = `position:absolute;left:0;top:0;width:1600px;height:2400px;pointer-events:none;mix-blend-mode:screen;opacity:0;filter:blur(40px);
+    background:radial-gradient(ellipse 38% 30% at 35% 40%,${colors[0]} 0,transparent 70%),radial-gradient(ellipse 30% 42% at 65% 60%,${colors[1]} 0,transparent 70%),radial-gradient(ellipse 22% 22% at 50% 30%,${colors[2]} 0,transparent 70%)`;
+  $('root').insertBefore(e, $('flash'));
+  add(t => { const k = P(t, t0, t0 + dur); if (k <= 0 || k >= 1) { e.style.opacity = 0; return; }
+    e.style.opacity = (o * Math.sin(k * Math.PI)).toFixed(3); e.style.transform = `translate(${(dir * (k * 1400 - 1100)).toFixed(0)}px,${(-240 + k * 120).toFixed(0)}px) rotate(${(dir * 12).toFixed(1)}deg)`; });
+  ev(t0, 'swish');
+}
+
 // ---------------------------------------------------------------- toon(): a polished cartoon character (agent, 2026-12-17)
 // Shaded body + head with outlines and rim light, hair styles, eyes with iris + highlight + eyelids (auto blink), acting brows,
 // mouths that lip-flap while talking, two arms that pose. Not clip art: one rig, many people (colours, hair, outfit).
 //   const c = toon({ skin, hair, style: 'short'|'bob'|'spiky'|'bun'|'long', shirt, shirt2, collar, glasses, cls: 'hero' });
 //   add(t => c.pose(t, { x, y, s, r, mood, look: [dx, dy], talk: bool, armL: deg, armR: deg, sq, lean, o }));
 //   moods: neutral happy grin shock sad angry smug panic think sleepy side   (x, y = top-left of the 420×640 box, feet at y+640)
-function toon({ skin = '#f2c6a0', hair = '#2b1d16', style = 'short', shirt = '#3f6fd8', shirt2, collar = '#ffffff', glasses = false, cls = '', blush = true, seed = 1 } = {}) {
+function toon({ skin = '#f2c6a0', hair = '#2b1d16', style = 'short', shirt = '#3f6fd8', shirt2, collar = '#ffffff', glasses = false, cls = '', blush = true, seed = 1, acc = [] } = {}) {
   const id = 'tn' + (++toon.n), dk = shade(shirt, -.28), sk2 = shade(skin, -.18), hr2 = shade(hair, .25), s2 = shirt2 || shade(shirt, .18);
   const hairBack = { short: '', bob: `<path d="M98 150 Q90 300 120 330 L300 330 Q330 300 322 150 Z" fill="${hair}" stroke="#1a1216" stroke-width="6"/>`,
     long: `<path d="M92 150 Q70 360 110 430 L310 430 Q350 360 328 150 Z" fill="${hair}" stroke="#1a1216" stroke-width="6"/>`, spiky: '', bun: `<circle cx="210" cy="52" r="46" fill="${hair}" stroke="#1a1216" stroke-width="6"/>` }[style] || '';
@@ -446,6 +471,7 @@ function toon({ skin = '#f2c6a0', hair = '#2b1d16', style = 'short', shirt = '#3
     <path class="mouth" d="" fill="#7a1f2b" stroke="#1a1216" stroke-width="5" stroke-linejoin="round"/>
     <path class="tooth" d="" fill="#fff"/>
     ${hairFront.replace(/fill="[^"]+"/, `fill="url(#${id}h)"`)}
+    ${toon.acc(acc, id)}
    </g></svg>`, cls);
   e.dataset.z = 30;
   const q = c => e.querySelector('.' + c), head = q('head'), body = q('body'), armL = q('armL'), armR = q('armR'), mouth = q('mouth'), tooth = q('tooth'), bL = q('browL'), bR = q('browR');
@@ -478,6 +504,18 @@ function toon({ skin = '#f2c6a0', hair = '#2b1d16', style = 'short', shirt = '#3
   } };
 }
 toon.n = 0;
+// accessories (agent, 2026-12-18): toon({ acc: ['shades', 'cap', 'pearls', 'headphones', 'chef', 'bow'] }) – props that make one rig
+// read as many different people (a diva in sunglasses, a driver, a chef). Drawn in the head's own coordinates, so they act with it.
+toon.acc = (list, id) => (list || []).map(a => ({
+  shades: `<g><path d="M118 186 Q118 170 136 170 L188 170 Q202 170 200 186 L196 222 Q192 246 160 246 Q124 246 120 222Z M220 186 Q218 170 232 170 L284 170 Q302 170 302 186 L298 222 Q296 246 260 246 Q228 246 224 222Z" fill="#14121a" stroke="#050408" stroke-width="5"/>
+    <path d="M200 182 Q210 174 220 182" stroke="#050408" stroke-width="7" fill="none"/><path d="M134 184 L156 184 M238 184 L262 184" stroke="rgba(255,255,255,.55)" stroke-width="7" stroke-linecap="round"/></g>`,
+  cap: `<g><path d="M100 150 Q104 60 210 56 Q316 60 320 150 Z" fill="#1d2230" stroke="#0a0c12" stroke-width="6"/><path d="M96 150 Q210 120 324 150 L330 176 Q210 150 90 176Z" fill="#11141c" stroke="#0a0c12" stroke-width="5"/>
+    <rect x="186" y="96" width="48" height="26" rx="6" fill="#e8c26a" stroke="#0a0c12" stroke-width="3"/><path d="M130 100 Q160 74 200 70" stroke="rgba(255,255,255,.2)" stroke-width="9" fill="none" stroke-linecap="round"/></g>`,
+  pearls: `<g>${Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (.15 + .7 * i / 8); return `<circle cx="${(210 - Math.cos(a) * 70).toFixed(0)}" cy="${(352 + Math.sin(a) * 34).toFixed(0)}" r="11" fill="#fffaf0" stroke="#b8a888" stroke-width="2"/>`; }).join('')}</g>`,
+  headphones: `<g><path d="M92 210 Q90 40 210 40 Q330 40 328 210" stroke="#22242c" stroke-width="20" fill="none" stroke-linecap="round"/><rect x="70" y="180" width="50" height="86" rx="22" fill="#e8202a" stroke="#1a1216" stroke-width="5"/><rect x="300" y="180" width="50" height="86" rx="22" fill="#e8202a" stroke="#1a1216" stroke-width="5"/></g>`,
+  chef: `<g><path d="M120 120 Q90 40 150 34 Q170 -10 220 12 Q270 -10 290 40 Q340 48 302 120 Z" fill="#ffffff" stroke="#1a1216" stroke-width="6"/><rect x="118" y="112" width="186" height="44" rx="10" fill="#f4f4f6" stroke="#1a1216" stroke-width="6"/></g>`,
+  bow: `<g><path d="M250 76 L300 46 L304 106 Z M250 76 L206 44 L204 104 Z" fill="#ff4f8a" stroke="#1a1216" stroke-width="5" stroke-linejoin="round"/><circle cx="252" cy="76" r="14" fill="#ff7aa6" stroke="#1a1216" stroke-width="5"/></g>`,
+}[a] || '')).join('');
 function shade(hex, k) {     // lighten (k > 0) / darken (k < 0) a #rrggbb colour
   const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
   const f = c => Math.round(k >= 0 ? c + (255 - c) * k : c * (1 + k));
