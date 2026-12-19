@@ -427,6 +427,27 @@ function leak(t0, { dur = .9, colors = ['#ff9a3c', '#ff3c7a', '#ffe07a'], dir = 
   ev(t0, 'swish');
 }
 
+// impact(t, {x, y, dur, color, ink, invert}) – an anime IMPACT FRAME (agent, 2026-12-19): radial speed lines converge on (x, y)
+// for ~.45 s, the first 2 frames inverted (black ↔ white flash), plus a hit + shake. The "holy" beat of a TikTok edit: the reveal,
+// the monster's roar, the moment the answer lands. Above the camera (steady), below the flash frame. (x, y) in frame pixels.
+function impact(t0, { x = 540, y = 900, dur = .45, color = '#ffffff', ink = '#111014', invert = true, n = 46, str = .9 } = {}) {
+  const sv = document.createElementNS(NS, 'svg'); sv.setAttribute('width', 1080); sv.setAttribute('height', 1920); sv.setAttribute('viewBox', '0 0 1080 1920');
+  sv.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;opacity:0';
+  let s2 = Math.floor(t0 * 1000) + 7; const r2 = () => (s2 = (s2 * 16807) % 2147483647) / 2147483647;
+  const rays = Array.from({ length: n }, (_, i) => { const a = (i + r2() * .6) / n * 6.2832, w = .012 + r2() * .03, r0 = 260 + r2() * 260;
+    const p = (ang, r) => `${(x + Math.cos(ang) * r).toFixed(0)} ${(y + Math.sin(ang) * r).toFixed(0)}`;
+    return `<path d="M${p(a - w, 2400)} L${p(a, r0)} L${p(a + w, 2400)}Z" fill="${i % 3 ? ink : color}"/>`; }).join('');
+  sv.innerHTML = `<g class="rays">${rays}</g>`;
+  $('root').insertBefore(sv, $('flash'));
+  const g = sv.querySelector('.rays');
+  add(t => { const d = t - t0; if (d < 0 || d > dur) { sv.style.opacity = 0; return; }
+    const k = d / dur; sv.style.opacity = (1 - Math.pow(k, 2)).toFixed(3);
+    g.setAttribute('transform', `translate(${x} ${y}) scale(${(1 + .25 * Math.sin(d * 60) * (1 - k)).toFixed(3)}) translate(${-x} ${-y})`);  });
+  if (!impact.L) { impact.L = []; add(t => { $('root').style.filter = impact.L.some(a => t >= a && t < a + .07) ? 'invert(1)' : ''; }); }
+  if (invert) impact.L.push(t0);
+  hit(t0, str, y); shake(t0, str, .5);
+}
+
 // ---------------------------------------------------------------- toon(): a polished cartoon character (agent, 2026-12-17)
 // Shaded body + head with outlines and rim light, hair styles, eyes with iris + highlight + eyelids (auto blink), acting brows,
 // mouths that lip-flap while talking, two arms that pose. Not clip art: one rig, many people (colours, hair, outfit).
