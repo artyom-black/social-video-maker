@@ -448,6 +448,21 @@ function impact(t0, { x = 540, y = 900, dur = .45, color = '#ffffff', ink = '#11
   hit(t0, str, y); shake(t0, str, .5);
 }
 
+// dof(keys, {max}) – RACK FOCUS / depth of field (agent, 2026-12-20): keys [[t, focusDepth], ...] (depth 0 = nearest, 1 = farthest);
+// returns F(t, depth) -> blur px for a layer at that depth: T(e, {..., blur: F(t, .8)}). The focus glides between keys (eased), so a
+// shot can pull from the foreground character to the thing behind them – the cinematic "look over there" move. A swish on each pull.
+function dof(keys, { max = 16, dur = .35, sound = true } = {}) {
+  const K = [...keys].sort((a, b) => a[0] - b[0]);
+  if (sound) K.slice(1).forEach(k => ev(k[0], 'swish'));
+  const focus = t => { let f = K.length ? K[0][1] : 0; for (let i = 1; i < K.length; i++) { const k = eio(P(t, K[i][0], K[i][0] + dur)); f = lerp(f, K[i][1], k); } return f; };
+  return (t, depth) => Math.min(max, Math.abs(depth - focus(t)) * max * 1.6);
+}
+// vignette({o, color}) – a cinematic vignette above the camera (steady), so a scene has light and depth, not a flat colour.
+function vignette({ o = .55, color = '0,0,0', t0 = -1, t1 = 999 } = {}) {
+  const e = document.createElement('div'); e.style.cssText = `position:absolute;left:0;top:0;width:1080px;height:1920px;pointer-events:none;background:radial-gradient(ellipse 75% 60% at 50% 48%,transparent 55%,rgba(${color},${o}) 100%)`;
+  $('root').insertBefore(e, $('flash')); add(t => { e.style.opacity = t >= t0 && t <= t1 ? 1 : 0; }); return e;
+}
+
 // ---------------------------------------------------------------- toon(): a polished cartoon character (agent, 2026-12-17)
 // Shaded body + head with outlines and rim light, hair styles, eyes with iris + highlight + eyelids (auto blink), acting brows,
 // mouths that lip-flap while talking, two arms that pose. Not clip art: one rig, many people (colours, hair, outfit).
