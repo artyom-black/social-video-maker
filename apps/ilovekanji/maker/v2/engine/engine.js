@@ -463,6 +463,24 @@ function vignette({ o = .55, color = '0,0,0', t0 = -1, t1 = 999 } = {}) {
   $('root').insertBefore(e, $('flash')); add(t => { e.style.opacity = t >= t0 && t <= t1 ? 1 : 0; }); return e;
 }
 
+// trail(src, pos, {n, gap, o, t0, t1, tint: a CSS blend mode e.g. 'screen'}) – MOTION TRAIL / afterimage echoes (agent, 2026-12-21): n ghost copies of `src`
+// follow it `gap` s behind each other, placed by the SAME pos(t) -> T() options you use for src. Their opacity scales with the
+// speed of the move, so the echoes appear only on fast moves (a flip, a throw, a dash) and vanish when the object rests – the
+// anime/TikTok "smear" that sells speed. Ghosts are not .hero (text checks ignore them) and sit just under src (z - .1).
+//   const P1 = t => ({ x: …, y: …, r: … }); add(t => T(ball, P1(t))); trail(ball, P1, { n: 4, gap: .03 });
+function trail(src, pos, { n = 4, gap = .03, o = .45, t0 = -1, t1 = 999, tint = null, speed = 900 } = {}) {
+  const G = Array.from({ length: n }, () => { const c = mk(src.innerHTML, '', src.parentNode); c.style.cssText = src.style.cssText;
+    c.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); c.querySelectorAll('.hero').forEach(x => x.classList.remove('hero'));
+    if (tint) c.style.mixBlendMode = tint; c.dataset.z = (+(src.dataset.z || 0)) - .1; c.style.pointerEvents = 'none'; return c; });
+  add(t => {
+    const p0 = pos(t), q0 = pos(t - gap * .5), v = Math.hypot((p0.x || 0) - (q0.x || 0), (p0.y || 0) - (q0.y || 0)) / (gap * .5) + Math.abs((p0.r || 0) - (q0.r || 0)) * 12 / (gap * .5);
+    const kv = clamp(v / speed);
+    G.forEach((g, i) => { if (t < t0 || t > t1 || kv < .02) return T(g, { o: 0 }); const p = pos(t - (i + 1) * gap);
+      T(g, { ...p, o: (p.o ?? 1) * o * kv * (1 - i / n), blur: (p.blur || 0) + 2 + i * 1.5 });});
+  });
+  return G;
+}
+
 // ---------------------------------------------------------------- toon(): a polished cartoon character (agent, 2026-12-17)
 // Shaded body + head with outlines and rim light, hair styles, eyes with iris + highlight + eyelids (auto blink), acting brows,
 // mouths that lip-flap while talking, two arms that pose. Not clip art: one rig, many people (colours, hair, outfit).
