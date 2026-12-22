@@ -402,6 +402,14 @@ function editCam(t) {            // -> {x, y, s, r, blur, axis, flash}
   return { x, y, s, r, blur, axis, fl };
 }
 
+// glitch(t, {dur, px, sound}) – CHROMATIC GLITCH / RGB split (agent, 2026-12-22): for `dur` s the whole camera layer gets a red and a
+// cyan ghost offset sideways by up to `px` (jittering every frame, fading out) plus a sideways jolt – the "signal broke" beat of a
+// TikTok edit: a reveal that shouldn't be possible, a twist, a record scratch. Composes with whip/punch motion blur. Sound: 'glitch'.
+const GLITCHES = [];
+const glitch = (t, { dur = .35, px = 18, sound = true } = {}) => { GLITCHES.push({ t, dur, px }); if (sound) ev(t, 'glitch'); };
+const glitchAt = t => { let g = 0, jx = 0; GLITCHES.forEach(k => { const d = t - k.t; if (d < 0 || d > k.dur) return; const a = k.px * Math.pow(1 - d / k.dur, 1.3);
+  const j = Math.sin(d * 97 + k.t * 13) * Math.sin(d * 41); if (Math.abs(a * (.55 + .45 * j)) > Math.abs(g)) { g = a * (.55 + .45 * j); jx = a * Math.sign(Math.sin(d * 59)) * .8; } }); return { g, jx }; };
+
 // appTitle(A, html, t0, t1, {y, size, color, w, css}) – the one headline line above an appShow() phone that can NEVER touch the app
 // (agent, 2026-12-18: 12-18 video 3 was rejected for "text covers the app" – a headline faded with 1 - zoomK was still >50 % visible
 // while the phone already grew into it). Hidden hard (o 0) while the phone zooms, while a punch-in runs, while the phone enters, and
@@ -720,7 +728,10 @@ function seek(t) {
   drawFX(t, FMT.paper && t >= FMT.paper[0] && t < FMT.paper[1]);
   const E = editCam(t); x += E.x; y += E.y; rz += E.r; s *= E.s;
   CAM.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${rz.toFixed(2)}deg) scale(${s.toFixed(4)})`;
-  CAM.style.filter = mblur(E.blur, E.axis);
+  const G = glitchAt(t), mb = mblur(E.blur, E.axis);
+  if (Math.abs(G.g) > .6) { CAM.style.transform = `translate(${(x + G.jx).toFixed(1)}px,${y.toFixed(1)}px) rotate(${rz.toFixed(2)}deg) scale(${s.toFixed(4)})`;
+    CAM.style.filter = `${mb === 'none' ? '' : mb + ' '}drop-shadow(${G.g.toFixed(1)}px 0 0 rgba(255,30,80,.75)) drop-shadow(${(-G.g).toFixed(1)}px 0 0 rgba(30,230,255,.75))`; }
+  else CAM.style.filter = mb;
   let fl = 0, fy = 860; HITS.forEach(h => { const d = t - h.t; if (d >= 0 && d < .5 && h.str * Math.exp(-d * 9) > fl) { fl = h.str * Math.exp(-d * 9); fy = h.y; } });
   const fe = $('flash'); fe.style.opacity = E.fl ? E.fl.o.toFixed(3) : 0;
   if (E.fl) { fe.style.background = E.fl.color; return; }
