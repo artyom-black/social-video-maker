@@ -471,6 +471,29 @@ function vignette({ o = .55, color = '0,0,0', t0 = -1, t1 = 999 } = {}) {
   $('root').insertBefore(e, $('flash')); add(t => { e.style.opacity = t >= t0 && t <= t1 ? 1 : 0; }); return e;
 }
 
+// iris(t0, t1, {x, y, r, o, color, ring}) – IRIS SPOTLIGHT / freeze-frame callout (agent, 2026-12-23): the frame darkens everywhere
+// except a circle that closes in from the whole frame onto (x, y) in .3 s, holds (a ring pulses round it), then opens again at t1.
+// The "wait, hold on – who's THAT?" edit: pause on a detail and point at it. (x, y) may be functions of t to follow a moving thing.
+// Above the camera (steady), below the flash frame. A stamp on the close, a swish on the open. Pair it with your own freeze.
+function iris(t0, t1, { x = 540, y = 900, r = 260, o = .82, color = '8,6,20', ring = '#ffffff' } = {}) {
+  const e = document.createElement('div'); e.style.cssText = 'position:absolute;left:0;top:0;width:1080px;height:1920px;pointer-events:none;opacity:0';
+  const rg = document.createElement('div'); rg.style.cssText = `position:absolute;left:0;top:0;border-radius:50%;border:10px solid ${ring};box-shadow:0 0 40px ${ring};pointer-events:none;opacity:0`;
+  $('root').insertBefore(e, $('flash')); $('root').insertBefore(rg, $('flash'));
+  const F = v => typeof v === 'function' ? v : () => v;
+  const fx = F(x), fy = F(y);
+  add(t => {
+    const kin = eio(P(t, t0, t0 + .3)), kout = eio(P(t, t1, t1 + .3)), k = kin * (1 - kout);
+    if (k <= 0.001) { e.style.opacity = 0; rg.style.opacity = 0; return; }
+    const cx = fx(t), cy = fy(t), R = lerp(1500, r * (1 + .03 * Math.sin((t - t0) * 9)), k);
+    e.style.opacity = 1;
+    e.style.background = `radial-gradient(circle ${R.toFixed(0)}px at ${cx.toFixed(0)}px ${cy.toFixed(0)}px,transparent 0,transparent 96%,rgba(${color},${(o * k).toFixed(3)}) 100%)`;
+    const pr = R + 14 + 18 * Math.max(0, Math.sin((t - t0 - .3) * 6));
+    rg.style.width = rg.style.height = (2 * pr).toFixed(0) + 'px';
+    rg.style.transform = `translate(${(cx - pr).toFixed(0)}px,${(cy - pr).toFixed(0)}px)`; rg.style.opacity = (k * k).toFixed(3);
+  });
+  ev(t0, 'stamp'); ev(t1, 'swish');
+}
+
 // trail(src, pos, {n, gap, o, t0, t1, tint: a CSS blend mode e.g. 'screen'}) – MOTION TRAIL / afterimage echoes (agent, 2026-12-21): n ghost copies of `src`
 // follow it `gap` s behind each other, placed by the SAME pos(t) -> T() options you use for src. Their opacity scales with the
 // speed of the move, so the echoes appear only on fast moves (a flip, a throw, a dash) and vanish when the object rests – the
