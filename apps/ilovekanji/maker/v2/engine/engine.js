@@ -331,7 +331,7 @@ function endSegment(t0) {
   add(t => {
     if (t < t0) { [bg, logo, trial, follow, gp].forEach(e => T(e, { o: 0 })); drift.forEach(d => T(d.e, { o: 0 })); name.update(t, -9, -8); return; }
     T(bg, { o: clamp(P(t, t0, t0 + .12)) });
-    drift.forEach(d => T(d.e, { x: d.x, y: d.y0 - (t - t0) * d.v * 1.6, r: d.r + (t - t0) * 12, s: d.s, o: .5 * clamp(P(t, t0 + .1, t0 + .4)) }));
+    drift.forEach(d => T(d.e, { x: d.x, y: 2050 - ((2050 - d.y0 + (t - t0) * d.v * 1.6) % 2300), r: d.r + (t - t0) * 12, s: d.s, o: .5 * clamp(P(t, t0 + .1, t0 + .4)) }));   // tiles wrap round: the outro never stands still
     const lk = P(t, t0, t0 + .45), beat = t > t0 + .6 ? .06 * Math.exp(-(((t - t0 - .6) % B) / B) * 5) : 0;
     const base = { x: 410, y: 430, o: clamp(lk * 4) };
     if (logoV === 'slam') T(logo, { ...base, s: lerp(2.4, 1, ex(lk)) + beat, r: (1 - ex(lk)) * -12 });
