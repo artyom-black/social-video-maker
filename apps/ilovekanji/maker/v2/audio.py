@@ -118,6 +118,12 @@ def sfx(kind, **kw):
         x = tt(.3); gate = (np.sin(2 * np.pi * 28 * x) > 0).astype(float)
         m = (np.sign(np.sin(2 * np.pi * 110 * x)) * .25 + bandnoise(len(x), 2000, 9000) * .5) * gate * np.exp(-x * 6)
         return stereo(m * .35, 0, wet=.05)
+    if kind == "scratch":                   # record scratch (freeze frame): a vinyl scratch, back and forth, with crackle
+        x = tt(.42); sp = np.where(x < .17, 1 - x / .17 * 1.6, -.6 + (x - .17) / .25 * 1.0)
+        ph = 2 * np.pi * np.cumsum(330 * (1 + 1.4 * sp)) / SR
+        m = (np.sign(np.sin(ph)) * .18 + np.sin(ph * 1.5) * .25) * bandnoise(len(x), 400, 5000) * 3 * np.exp(-x * 3)
+        m += bandnoise(len(x), 2000, 9000) * (rng.random(len(x)) > .995) * .8
+        return stereo(np.tanh(m * 1.4) * .5, 0, wet=.05)
     if kind == "success":                   # level-complete: three rising notes
         x = tt(.9); note = lambda f: np.sin(2 * np.pi * f * x) * np.exp(-x * 6)
         m = note(659) * .35; m[int(.1 * SR):] += note(784)[:-int(.1 * SR)] * .35; m[int(.2 * SR):] += note(1047)[:-int(.2 * SR)] * .4

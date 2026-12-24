@@ -410,6 +410,32 @@ const glitch = (t, { dur = .35, px = 18, sound = true } = {}) => { GLITCHES.push
 const glitchAt = t => { let g = 0, jx = 0; GLITCHES.forEach(k => { const d = t - k.t; if (d < 0 || d > k.dur) return; const a = k.px * Math.pow(1 - d / k.dur, 1.3);
   const j = Math.sin(d * 97 + k.t * 13) * Math.sin(d * 41); if (Math.abs(a * (.55 + .45 * j)) > Math.abs(g)) { g = a * (.55 + .45 * j); jx = a * Math.sign(Math.sin(d * 59)) * .8; } }); return { g, jx }; };
 
+// freeze(t0, t1, {grade, label, sound}) – RECORD-SCRATCH FREEZE FRAME (agent, 2026-12-24): the classic "yep, that's me – you're probably
+// wondering how I got here" edit. From t0 to t1 the whole camera layer is graded (desaturated, warm, contrasty, a slow push), a film
+// frame with corner marks and a moving scan line sits on top, and a record scratch plays at t0. Returns st(t): STORY time that stops
+// during the freeze – drive your animations with st(t) instead of t so everything really stands still (the camera keeps a slow push,
+// so the "nothing moves" check is not fooled into a dead frame). grade: 'sepia' | 'mono' | 'cold'. Captions on top stay in colour (hud).
+const FREEZES = [];
+function freeze(t0, t1, { grade = 'sepia', sound = true, push = .06 } = {}) {
+  FREEZES.push({ t0, t1, grade, push });
+  if (!freeze.ov) {
+    const e = document.createElement('div'); e.style.cssText = 'position:absolute;left:0;top:0;width:1080px;height:1920px;pointer-events:none;opacity:0';
+    e.innerHTML = `<svg width="1080" height="1920" style="position:absolute;left:0;top:0"><g fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" opacity=".9">
+      <path d="M70 200 L70 120 L150 120"/><path d="M930 120 L1010 120 L1010 200"/><path d="M70 1720 L70 1800 L150 1800"/><path d="M930 1800 L1010 1800 L1010 1720"/></g>
+      <rect x="0" y="0" width="1080" height="1920" fill="none" stroke="rgba(0,0,0,.55)" stroke-width="60"/></svg>
+      <div class="scan" style="position:absolute;left:0;width:1080px;height:140px;background:linear-gradient(180deg,transparent,rgba(255,255,255,.10),transparent)"></div>
+      <div style="position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.06) 0 2px,transparent 2px 5px)"></div>`;
+    $('root').insertBefore(e, $('flash')); freeze.ov = e; const sc = e.querySelector('.scan');
+    add(t => { const F = FREEZES.find(f => t >= f.t0 && t < f.t1 + .12); if (!F) { e.style.opacity = 0; return; }
+      e.style.opacity = (t < F.t1 ? Math.min(1, (t - F.t0) / .06) : 1 - (t - F.t1) / .12).toFixed(3);
+      sc.style.top = ((((t - F.t0) * 900) % 2200) - 200).toFixed(0) + 'px'; });
+  }
+  if (sound) ev(t0, 'scratch');
+  shake(t0, .5, .25);
+  return t => { let s = t; FREEZES.forEach(f => { if (t > f.t0) s -= Math.min(t, f.t1) - f.t0; }); return s; };
+}
+const freezeAt = t => FREEZES.find(f => t >= f.t0 && t < f.t1);
+
 // appTitle(A, html, t0, t1, {y, size, color, w, css}) – the one headline line above an appShow() phone that can NEVER touch the app
 // (agent, 2026-12-18: 12-18 video 3 was rejected for "text covers the app" – a headline faded with 1 - zoomK was still >50 % visible
 // while the phone already grew into it). Hidden hard (o 0) while the phone zooms, while a punch-in runs, while the phone enters, and
@@ -755,6 +781,10 @@ function seek(t) {
   if (Math.abs(G.g) > .6) { CAM.style.transform = `translate(${(x + G.jx).toFixed(1)}px,${y.toFixed(1)}px) rotate(${rz.toFixed(2)}deg) scale(${s.toFixed(4)})`;
     CAM.style.filter = `${mb === 'none' ? '' : mb + ' '}drop-shadow(${G.g.toFixed(1)}px 0 0 rgba(255,30,80,.75)) drop-shadow(${(-G.g).toFixed(1)}px 0 0 rgba(30,230,255,.75))`; }
   else CAM.style.filter = mb;
+  const FZ = freezeAt(t);           // freeze frame: colour grade + slow push on the camera layer
+  if (FZ) { const g = { sepia: 'grayscale(.7) sepia(.45) contrast(1.18) brightness(1.02)', mono: 'grayscale(1) contrast(1.3)', cold: 'grayscale(.6) hue-rotate(160deg) saturate(1.4) contrast(1.15)' }[FZ.grade] || FZ.grade;
+    CAM.style.filter = (CAM.style.filter && CAM.style.filter !== 'none' ? CAM.style.filter + ' ' : '') + g;
+    CAM.style.transform += ` scale(${(1 + FZ.push * eo(P(t, FZ.t0, FZ.t1))).toFixed(4)})`; }
   let fl = 0, fy = 860; HITS.forEach(h => { const d = t - h.t; if (d >= 0 && d < .5 && h.str * Math.exp(-d * 9) > fl) { fl = h.str * Math.exp(-d * 9); fy = h.y; } });
   const fe = $('flash'); fe.style.opacity = E.fl ? E.fl.o.toFixed(3) : 0;
   if (E.fl) { fe.style.background = E.fl.color; return; }
