@@ -436,6 +436,46 @@ function freeze(t0, t1, { grade = 'sepia', sound = true, push = .06 } = {}) {
 }
 const freezeAt = t => FREEZES.find(f => t >= f.t0 && t < f.t1);
 
+// meter(t0, t1, {x, y, w, label, value, max, warn, color, fmt, sound}) – a HUD SCORE / COUNTER that keeps the question OPEN (agent,
+// 2026-12-25: "a visible clock/meter/score keeps the question open"). A label, a ROLLING ODOMETER number (each new value slides in
+// from below while the old one slides out, with a tiny overshoot) and a fill bar that glows and turns red past `warn` (0..1 of max),
+// with a shake of the bar when it crosses. value(t) -> number (drive it from your story). A 'tick' whenever the shown integer
+// changes (≤ 10 per second). The box has class "txt" (the maker checks it like any text), steady above the camera (hud).
+// show(t) -> false hides it (e.g. while an appShow() phone is on screen: text may never touch the app).
+// Returns { e, v(t) }. Use: const M = meter(1, 8, { label: 'HOURS', value: t => P(t, 1, 8) * 72, max: 72, warn: .7 });
+function meter(t0, t1, { x = 190, y = 1300, w = 700, label = '', value = () => 0, max = 100, warn = .8, color = '#ffd84a', fmt = v => String(Math.floor(v)), sound = true, size = 64, show = () => true } = {}) {
+  const h = Math.round(size * 1.1);
+  const e = mk(`<div style="display:flex;align-items:flex-end;justify-content:space-between;font:900 ${Math.round(size * .62)}px 'Inter Display';letter-spacing:.02em;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.65)">
+      <span>${label}</span><span class="od" style="position:relative;display:inline-block;height:${h}px;min-width:${size * 2.2}px;overflow:hidden;font-size:${size}px;line-height:${h}px;text-align:right;font-variant-numeric:tabular-nums">
+      <span class="n0" style="position:absolute;right:0;top:0"></span><span class="n1" style="position:absolute;right:0;top:0"></span></span></div>
+    <div style="margin-top:10px;height:24px;border-radius:12px;background:rgba(0,0,0,.5);box-shadow:inset 0 0 0 3px rgba(255,255,255,.55);overflow:hidden">
+      <div class="bar" style="height:100%;width:0;border-radius:12px"></div></div>`, 'txt', CAM, `width:${w}px`);
+  hud(e); e.dataset.z = 205;
+  const n0 = e.querySelector('.n0'), n1 = e.querySelector('.n1'), bar = e.querySelector('.bar');
+  let shown = null, prev = '', tChange = -9, lastTick = -9, warned = false; const ticks = [];
+  // pre-compute the ticks (the audio events must exist before rendering): sample the value every 1/30 s
+  if (sound) { let last = null; for (let t = t0; t <= t1; t += 1 / 30) { const s = fmt(value(t)); if (last !== null && s !== last && t - lastTick >= .1) { ev(t, 'tick'); lastTick = t; } last = s; } }
+  for (let t = t0, was = false; t <= t1; t += 1 / 30) { const over = value(t) / max >= warn; if (over && !was) { ev(t, 'error'); ticks.push(t); } was = over; }
+  add(t => {
+    if (t < t0 || t > t1 || !show(t)) return T(e, { o: 0 });
+    const v = value(t), s = fmt(v);
+    if (s !== shown) { prev = shown === null ? s : shown; shown = s; tChange = t; }
+    const k = back(P(t, tChange, tChange + .16));
+    n0.textContent = prev; n1.textContent = shown;
+    n0.style.transform = `translateY(${(-k * h).toFixed(1)}px)`; n0.style.opacity = prev === shown ? 0 : (1 - k).toFixed(2);
+    n1.style.transform = `translateY(${((1 - k) * h).toFixed(1)}px)`;
+    const f = clamp(v / max), hot = f >= warn;
+    bar.style.width = (f * 100).toFixed(1) + '%';
+    bar.style.background = hot ? 'linear-gradient(90deg,#ff7a3a,#e8202a)' : `linear-gradient(90deg,${shade(color, -.2)},${color})`;
+    bar.style.boxShadow = `0 0 ${hot ? 26 + 12 * Math.sin(t * 18) : 14}px ${hot ? '#ff3a2a' : color}`;
+    n1.style.color = hot ? '#ff5a4a' : '#ffffff';
+    const sh = ticks.reduce((m, a) => Math.max(m, 1 - P(t, a, a + .35)), 0) * (t >= ticks[0] ? 1 : 0);
+    const kin = ex(P(t, t0, t0 + .25));
+    T(e, { x: x + Math.sin(t * 70) * 10 * sh, y: y + (1 - kin) * 40, o: kin * (1 - P(t, t1 - .15, t1)) });
+  });
+  return { e, v: value };
+}
+
 // appTitle(A, html, t0, t1, {y, size, color, w, css}) – the one headline line above an appShow() phone that can NEVER touch the app
 // (agent, 2026-12-18: 12-18 video 3 was rejected for "text covers the app" – a headline faded with 1 - zoomK was still >50 % visible
 // while the phone already grew into it). Hidden hard (o 0) while the phone zooms, while a punch-in runs, while the phone enters, and
