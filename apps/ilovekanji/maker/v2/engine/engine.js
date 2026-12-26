@@ -476,6 +476,45 @@ function meter(t0, t1, { x = 190, y = 1300, w = 700, label = '', value = () => 0
   return { e, v: value };
 }
 
+// stopwatch(t0, t1, {x, y, size, run, limit, label, show}) – a real STOPWATCH on the HUD (agent, 2026-12-26): a chrome dial with
+// a crown button, 60 minor ticks, a sweeping red second hand (with a tiny overshoot on every tick), a sub-dial and a digital
+// readout "00:07.4". run(t) -> elapsed seconds (drive it from the story: stop it, speed it, run it backwards). Past `limit`
+// (seconds) the face turns red, the hand trembles and it plays 'error' once. A 'tick' on every whole second. The readout has
+// class "txt" (checked like any text); the dial is decoration. show(t) -> false hides it (while the app is on screen).
+// Use: const W = stopwatch(1, 9, { x: 700, y: 300, run: t => Math.max(0, t - 1), limit: 7 });
+function stopwatch(t0, t1, { x = 700, y = 300, size = 240, run = t => Math.max(0, t - t0), limit = 1e9, label = '', show = () => true, sound = true } = {}) {
+  const S = size, c = S / 2, R = S * .44;
+  const ticks = Array.from({ length: 60 }, (_, i) => { const a = i / 60 * 2 * Math.PI, r0 = i % 5 ? R * .9 : R * .8;
+    return `<line x1="${c + Math.sin(a) * r0}" y1="${c - Math.cos(a) * r0}" x2="${c + Math.sin(a) * R * .97}" y2="${c - Math.cos(a) * R * .97}" stroke="#1a1a22" stroke-width="${i % 5 ? 2 : 5}"/>`; }).join('');
+  const e = mk(`<svg width="${S}" height="${S * 1.16}" viewBox="0 ${-S * .16} ${S} ${S * 1.16}"><defs>
+      <radialGradient id="swf" cx=".4" cy=".35"><stop offset="0" stop-color="#ffffff"/><stop offset=".8" stop-color="#e6e8f0"/><stop offset="1" stop-color="#b8bccc"/></radialGradient>
+      <linearGradient id="swc" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#f4f6fa"/><stop offset=".5" stop-color="#8a90a4"/><stop offset="1" stop-color="#3a3e4e"/></linearGradient></defs>
+    <rect x="${c - S * .07}" y="${-S * .14}" width="${S * .14}" height="${S * .12}" rx="${S * .03}" fill="url(#swc)" stroke="#111" stroke-width="4" class="crown"/>
+    <circle cx="${c}" cy="${c}" r="${S * .49}" fill="url(#swc)" stroke="#111" stroke-width="5"/>
+    <circle class="face" cx="${c}" cy="${c}" r="${R}" fill="url(#swf)" stroke="#222" stroke-width="3"/>${ticks}
+    <circle cx="${c}" cy="${c + R * .42}" r="${R * .22}" fill="none" stroke="#555" stroke-width="2"/><line class="sub" x1="${c}" y1="${c + R * .42}" x2="${c}" y2="${c + R * .26}" stroke="#333" stroke-width="4" stroke-linecap="round"/>
+    <g class="hand"><line x1="${c}" y1="${c + R * .18}" x2="${c}" y2="${c - R * .9}" stroke="#e8202a" stroke-width="6" stroke-linecap="round"/><circle cx="${c}" cy="${c}" r="${S * .04}" fill="#e8202a" stroke="#111" stroke-width="3"/></g>
+    <ellipse cx="${c - R * .35}" cy="${c - R * .45}" rx="${R * .45}" ry="${R * .2}" fill="rgba(255,255,255,.35)" transform="rotate(-30 ${c - R * .35} ${c - R * .45})"/></svg>`, '', CAM, `width:${S}px`);
+  const rd = mk(`<div style="font:900 ${Math.round(S * .2)}px 'Inter Display';font-variant-numeric:tabular-nums;color:#fff;text-align:center;text-shadow:0 4px 0 rgba(0,0,0,.7);width:${S}px">${label}<span class="n">00:00.0</span></div>`, 'txt', CAM, `width:${S}px`);
+  hud(e); hud(rd); e.dataset.z = 204; rd.dataset.z = 205;
+  const hand = e.querySelector('.hand'), sub = e.querySelector('.sub'), face = e.querySelector('.face'), crown = e.querySelector('.crown'), n = rd.querySelector('.n');
+  if (sound) { let last = -1, was = false; for (let t = t0; t <= t1; t += 1 / 30) { const r = run(t), s = Math.floor(r); if (s !== last && last >= 0 && t - t0 > .05) ev(t, 'tick'); last = s;
+      const over = r >= limit; if (over && !was) ev(t, 'error'); was = over; } }
+  add(t => {
+    if (t < t0 || t > t1 || !show(t)) { T(e, { o: 0 }); return T(rd, { o: 0 }); }
+    const r = Math.max(0, run(t)), sec = Math.floor(r), f = r - sec, hot = r >= limit;
+    const a = (sec + back(clamp(f / .12))) * 6 + (hot ? Math.sin(t * 60) * 2.5 : 0);
+    hand.setAttribute('transform', `rotate(${a.toFixed(2)} ${c} ${c})`); sub.setAttribute('transform', `rotate(${(r / 60 * 360).toFixed(1)} ${c} ${c + R * .42})`);
+    face.setAttribute('fill', hot ? '#ffb0a8' : 'url(#swf)'); crown.setAttribute('y', String(-S * .14 + (t - t0 < .15 ? S * .04 : 0)));
+    const m = Math.floor(r / 60); n.textContent = `${String(m).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}.${Math.floor(f * 10)}`;
+    n.style.color = hot ? '#ff5a4a' : '#ffffff';
+    const kin = back(P(t, t0, t0 + .3)), sh = hot ? Math.sin(t * 50) * 4 : 0;
+    T(e, { x: x + sh, y: y + (1 - kin) * -60, s: .6 + .4 * kin, o: clamp(kin * 1.5) * (1 - P(t, t1 - .15, t1)) });
+    T(rd, { x, y: y + S * 1.18 + 8, o: clamp(kin * 1.5) * (1 - P(t, t1 - .15, t1)) });
+  });
+  return { e, rd, run };
+}
+
 // appTitle(A, html, t0, t1, {y, size, color, w, css}) – the one headline line above an appShow() phone that can NEVER touch the app
 // (agent, 2026-12-18: 12-18 video 3 was rejected for "text covers the app" – a headline faded with 1 - zoomK was still >50 % visible
 // while the phone already grew into it). Hidden hard (o 0) while the phone zooms, while a punch-in runs, while the phone enters, and
