@@ -515,6 +515,51 @@ function stopwatch(t0, t1, { x = 700, y = 300, size = 240, run = t => Math.max(0
   return { e, rd, run };
 }
 
+// scorecard(t0, t1, {x, y, w, title, rows, r, show}) – a HANDWRITTEN TEST CARD on lined notebook paper (agent, 2026-12-27; copied
+// from the "pen review" format: a hand writes a rubric line by line and every line ends in a score – each line is a new small
+// question "pass or fail?"). rows: [{label, at, score, scoreAt, ok, hl}] – the label writes itself in at `at` (a pen reveal, left to
+// right, ~0.5 s, 'brush' sound), the score is stamped at `scoreAt` ('stamp', green ✓ when ok === true, red ✗ when ok === false,
+// plain when null), a yellow highlighter swipe runs over the label at `hl`. score may be a function (t) -> string (a score that
+// changes: '2/10' → '10/10' re-stamps). One element with class "txt" (checked like any text) on the HUD; keep w ≤ 740 and the
+// card inside the safe zone (y 236–1444). show(t) -> false hides it (e.g. while the app is on screen). Returns { e, pen(t) -> [x, y] | null }
+// (where the pen tip is now – put your own pen/hand there).
+function scorecard(t0, t1, { x = 170, y = 330, w = 740, title = '', rows = [], r = -2, show = () => true, size = 54, ink = '#1a1a2e' } = {}) {
+  const lh = Math.round(size * 1.55), top = title ? Math.round(size * 1.75) : 20, H = top + rows.length * lh + 40;
+  const lines = Array.from({ length: Math.ceil(H / lh) + 1 }, (_, i) => `<div style="position:absolute;left:0;right:0;top:${top + (i + 1) * lh - 6}px;height:2px;background:rgba(70,110,200,.28)"></div>`).join(''), rowY = i => top + i * lh + Math.round((lh - size * 1.2) / 2);
+  const e = mk(`<div style="position:relative;width:${w}px;height:${H}px;border-radius:10px;background:linear-gradient(180deg,#fffdf6,#f4efe0);box-shadow:0 30px 60px rgba(0,0,0,.35),0 0 0 2px rgba(0,0,0,.08);overflow:hidden">
+      ${lines}<div style="position:absolute;left:84px;top:0;bottom:0;width:3px;background:rgba(232,32,42,.45)"></div>
+      ${title ? `<div class="ti" style="position:absolute;left:100px;top:${Math.round(size * .25)}px;font:900 ${Math.round(size * 1.05)}px 'Inter Display';color:${ink};letter-spacing:.02em;transform:rotate(-1deg)">${title}</div>` : ''}
+      ${rows.map((rw, i) => `<div class="hl${i}" style="position:absolute;left:96px;top:${rowY(i) + size * .25}px;height:${size * .8}px;width:0;background:rgba(255,214,40,.75);border-radius:6px;mix-blend-mode:multiply"></div>
+        <div class="lb${i}" style="position:absolute;left:100px;top:${rowY(i)}px;font:800 italic ${size}px 'Inter Display';color:${ink};white-space:nowrap;clip-path:inset(0 100% 0 0)">${rw.label}</div>
+        <div class="sc${i}" style="position:absolute;right:28px;top:${rowY(i) - size * .06}px;font:900 ${Math.round(size * 1.08)}px 'Inter Display';white-space:nowrap;opacity:0"></div>`).join('')}</div>`, 'txt', CAM, `width:${w}px`);
+  hud(e); e.dataset.z = 190;
+  const R = rows.map((rw, i) => ({ ...rw, lb: e.querySelector('.lb' + i), sc: e.querySelector('.sc' + i), hlE: e.querySelector('.hl' + i), wd: 0, last: null, tS: -9 }));
+  R.forEach(rw => { if (rw.at !== undefined) ev(rw.at, 'brush'); if (rw.scoreAt !== undefined) ev(rw.scoreAt, 'stamp'); if (rw.hl !== undefined) ev(rw.hl, 'swish'); });
+  let pen = null;
+  add(t => {
+    pen = null;
+    if (t < t0 || t > t1 || !show(t)) return T(e, { o: 0 });
+    R.forEach((rw, i) => {
+      if (!rw.wd) rw.wd = rw.lb.scrollWidth || 300;
+      const k = rw.at === undefined ? 1 : eio(P(t, rw.at, rw.at + .5));
+      rw.lb.style.clipPath = `inset(0 ${((1 - k) * 100).toFixed(1)}% 0 0)`;
+      if (k > 0 && k < 1) pen = [x + 100 + rw.wd * k, y + rowY(i) + size * .9];
+      rw.hlE.style.width = rw.hl === undefined ? '0px' : (eo(P(t, rw.hl, rw.hl + .3)) * (rw.wd + 12)).toFixed(0) + 'px';
+      const on = rw.scoreAt !== undefined && t >= rw.scoreAt;
+      const s = !on ? '' : typeof rw.score === 'function' ? rw.score(t) : rw.score;
+      if (s !== rw.last) { rw.last = s; rw.tS = t; }
+      const ok = typeof rw.ok === 'function' ? rw.ok(t) : rw.ok;
+      rw.sc.innerHTML = s + (ok === true ? ' <span style="color:#1aa64a">✓</span>' : ok === false ? ' <span style="color:#e8202a">✗</span>' : '');
+      rw.sc.style.color = ok === false ? '#e8202a' : ok === true ? '#138a3a' : ink;
+      const ks = back(P(t, rw.tS, rw.tS + .22));
+      rw.sc.style.opacity = on ? 1 : 0; rw.sc.style.transform = `scale(${(1.8 - .8 * ks).toFixed(3)}) rotate(${(-8 + 4 * ks).toFixed(1)}deg)`;
+    });
+    const kin = back(P(t, t0, t0 + .35));
+    T(e, { x, y: y + (1 - kin) * 80, r: r + Math.sin(t * 1.3) * .4, o: clamp(kin * 2) * (1 - P(t, t1 - .15, t1)) });
+  });
+  return { e, pen: () => pen };
+}
+
 // appTitle(A, html, t0, t1, {y, size, color, w, css}) – the one headline line above an appShow() phone that can NEVER touch the app
 // (agent, 2026-12-18: 12-18 video 3 was rejected for "text covers the app" – a headline faded with 1 - zoomK was still >50 % visible
 // while the phone already grew into it). Hidden hard (o 0) while the phone zooms, while a punch-in runs, while the phone enters, and

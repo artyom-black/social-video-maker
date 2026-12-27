@@ -75,7 +75,7 @@ FIELDS = ["date", "slot", "file", "format", "level", "kanji", "hook", "status", 
 def voice():
     if os.environ.get("FAKE_VOICE"):          # local tests only: silent lines of a plausible length
         import numpy as np
-        return lambda text: np.zeros(int(24000 * (0.35 + 0.33 * len(text.split()))), np.float32)
+        return lambda text: np.zeros(int(24000 * (0.1 + 0.31 * len(text.split()))), np.float32)   # 2026-12-27: matched to the real voices (12-27: 3 videos 2–3 s shorter than the test)
     import narrate
     narrate.configure(1.1)
     return narrate.say
