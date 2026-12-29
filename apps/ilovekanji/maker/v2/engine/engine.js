@@ -560,6 +560,37 @@ function scorecard(t0, t1, { x = 170, y = 330, w = 740, title = '', rows = [], r
   return { e, pen: () => pen };
 }
 
+// chips(words, t0, t1, {x, y, w, size, step, show, state, at}) – KINETIC WORD CHIPS (agent, 2026-12-29; from @duolingo's "I want a
+// hamburger" 3.6M views: the character's speech is a row of white word tiles that drop in one by one on the beat – the viewer reads
+// it like a game). Each word is a pill with a hard bottom edge that lands with a spring + a 'tick'; chip i lands at at(i) (default
+// t0 + i * step). state(t, i) -> 'ok' (green) | 'bad' (red + shake) | 'pick' (yellow ring, lifted) | 'dim' | '' re-colours a chip – a
+// choice the viewer plays along with (the right button, the right meaning). Japanese in a chip: wrap it in <span class="jp">.
+// Rows wrap inside w and stay centred; one element with class "txt" (checked like any text), steady on the HUD. show(t) -> false hides
+// it (while the app is on screen). Returns { e, end } (end = when the last chip has landed).
+function chips(words, t0, t1, { x = 540, y = 300, w = 760, size = 58, step = .16, show = () => true, state = () => '', at, dark = false } = {}) {
+  const e = mk(`<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:${Math.round(size * .28)}px ${Math.round(size * .22)}px">${words.map((wd, i) =>
+    `<span class="ch${i}" style="display:inline-block;padding:${Math.round(size * .2)}px ${Math.round(size * .38)}px;border-radius:${Math.round(size * .34)}px;background:#fff;color:#2b2b33;
+      font:800 ${size}px 'Inter Display';letter-spacing:-.01em;white-space:nowrap;border:3px solid #dedee6;box-shadow:0 ${Math.round(size * .12)}px 0 #c9c9d3${dark ? ',0 18px 30px rgba(0,0,0,.35)' : ''}">${wd}</span>`).join('')}</div>`,
+    'txt', CAM, `width:${w}px`);
+  hud(e); e.dataset.z = 206;
+  const C = words.map((_, i) => ({ el: e.querySelector('.ch' + i), t: at ? at(i) : t0 + i * step, st: '', tSt: -9 }));
+  C.forEach(c => ev(c.t, 'tick'));
+  const look = { ok: ['#d7ffb8', '#58a700', '#58a700'], bad: ['#ffdfe0', '#ea2b2b', '#ea2b2b'], pick: ['#fff6c8', '#ffb100', '#e0a000'], dim: ['#f0f0f4', '#b8b8c4', '#d0d0d8'], '': ['#ffffff', '#2b2b33', '#c9c9d3'] };
+  add(t => {
+    if (t < t0 || t > t1 || !show(t)) return T(e, { o: 0 });
+    C.forEach((c, i) => {
+      const s = state(t, i) || ''; if (s !== c.st) { c.st = s; c.tSt = t; }
+      const k = spring(P(t, c.t, c.t + .45)), on = t >= c.t, L = look[s] || look[''];
+      const sh = s === 'bad' ? Math.sin((t - c.tSt) * 60) * 9 * (1 - P(t, c.tSt, c.tSt + .45)) : 0, lift = s === 'pick' || s === 'ok' ? -8 * back(P(t, c.tSt, c.tSt + .25)) : 0;
+      c.el.style.opacity = on ? clamp(P(t, c.t, c.t + .08)) * (s === 'dim' ? .55 : 1) : 0;
+      c.el.style.transform = `translate(${sh.toFixed(1)}px,${((1 - Math.min(1, k)) * -70 + lift).toFixed(1)}px) scale(${(.55 + .45 * k).toFixed(3)}) rotate(${((1 - Math.min(1, k)) * (i % 2 ? 9 : -9)).toFixed(1)}deg)`;
+      c.el.style.background = L[0]; c.el.style.color = L[1]; c.el.style.borderColor = s ? L[1] : '#dedee6'; c.el.style.boxShadow = `0 ${Math.round(size * .12)}px 0 ${L[2]}`;
+    });
+    T(e, { x: x - w / 2, y, o: 1 - P(t, t1 - .12, t1) });
+  });
+  return { e, end: Math.max(t0, ...C.map(c => c.t)) + .45 };
+}
+
 // appTitle(A, html, t0, t1, {y, size, color, w, css}) – the one headline line above an appShow() phone that can NEVER touch the app
 // (agent, 2026-12-18: 12-18 video 3 was rejected for "text covers the app" – a headline faded with 1 - zoomK was still >50 % visible
 // while the phone already grew into it). Hidden hard (o 0) while the phone zooms, while a punch-in runs, while the phone enters, and
