@@ -591,6 +591,37 @@ function chips(words, t0, t1, { x = 540, y = 300, w = 760, size = 58, step = .16
   return { e, end: Math.max(t0, ...C.map(c => c.t)) + .45 };
 }
 
+// panels(t0, t1, {n, y, h, slant, gap, colors, ink, step, lines, from}) – MANGA SPLIT PANELS (agent, 2026-12-29; from @duolingo
+// "iced tea", 5.5M: the stare-down cut into slanted side-by-side panels, each a close-up). The band y..y+h splits into n slanted
+// vertical panels separated by black gutters; panel i slams in from above / below (alternating, or `from` 'left' | 'right' | 'top'),
+// one after another every `step` s with a swish (a hit on the last), each with its own colour + speed lines, its content slowly
+// pushing in so it never sits still; at t1 they slide out. Returns { inner: [div, …], e } – put close-ups into a panel with
+// inner[i].appendChild(el) (a toon's .e, an mk() element): the child keeps FRAME coordinates (T(el, {x, y}) as usual) and is clipped
+// to its panel. Lives in the camera (shakes/punches with the scene). Not text, so it never trips the text checks.
+function panels(t0, t1, { n = 2, y = 470, h = 900, slant = 90, gap = 16, colors = ['#ff4a6a', '#4ad8ff', '#ffd84a'], ink = '#0d0d12', step = .14, lines = true, from = 'alt' } = {}) {
+  const W = 1080 / n, back = mk('', '', CAM, `width:1120px;height:${h + 2 * gap}px;background:${ink}`);
+  const P_ = Array.from({ length: n }, (_, i) => {
+    const sl = s => (s === 0 ? -40 : s === n ? 1120 : s * W), x0 = sl(i), x1 = sl(i + 1);
+    const tl = x0 + (i ? slant / 2 + gap / 2 : 0), bl = x0 - (i ? slant / 2 - gap / 2 : 0), tr = x1 + (i < n - 1 ? slant / 2 - gap / 2 : 0), br = x1 - (i < n - 1 ? slant / 2 + gap / 2 : 0);
+    const c = colors[i % colors.length], ln = lines ? `,repeating-linear-gradient(${i % 2 ? 100 : 80}deg,rgba(255,255,255,0) 0 26px,rgba(255,255,255,.16) 26px 30px)` : '';
+    const e = mk('', '', CAM, `width:1080px;height:${h}px;overflow:hidden;clip-path:polygon(${tl}px 0,${tr}px 0,${br}px ${h}px,${bl}px ${h}px);background:radial-gradient(ellipse 70% 60% at ${(x0 + x1) / 2}px 45%,${shade(c, .25)} 0,${c} 55%,${shade(c, -.35)} 100%)${ln}`);
+    const inner = document.createElement('div'); inner.style.cssText = `position:absolute;left:0;top:${-y}px;width:1080px;height:1920px;transform-origin:${(x0 + x1) / 2}px ${y + h / 2}px`; e.appendChild(inner);
+    const ti = t0 + i * step, dir = from === 'left' ? [-1, 0] : from === 'right' ? [1, 0] : from === 'top' ? [0, -1] : [0, i % 2 ? 1 : -1];
+    if (i === n - 1) ev(ti, 'hit', { str: .8 }); else ev(ti, 'swish');
+    return { e, inner, ti, dir };
+  });
+  add(t => {
+    const on = t >= t0 && t <= t1 + .3;
+    T(back, { x: -20, y: y - gap, o: on && t >= t0 ? clamp(P(t, t0, t0 + .06)) * (1 - P(t, t1 + .1, t1 + .3)) : 0 });
+    P_.forEach(p => { if (!on || t < p.ti) return T(p.e, { o: 0 });
+      const kin = eo(P(t, p.ti, p.ti + .22)), kout = eio(P(t, t1, t1 + .25)), m = (1 - kin) + kout;
+      T(p.e, { x: p.dir[0] * m * 1100, y: y + p.dir[1] * m * (h + 200), o: 1 });
+      p.inner.style.transform = `scale(${(1.12 - .1 * P(t, p.ti, t1)).toFixed(4)})`; });
+  });
+  if (P_.length) shake(P_[P_.length - 1].ti, .5, .3);
+  return { inner: P_.map(p => p.inner), e: P_.map(p => p.e), end: t0 + (n - 1) * step + .22 };
+}
+
 // appTitle(A, html, t0, t1, {y, size, color, w, css}) – the one headline line above an appShow() phone that can NEVER touch the app
 // (agent, 2026-12-18: 12-18 video 3 was rejected for "text covers the app" – a headline faded with 1 - zoomK was still >50 % visible
 // while the phone already grew into it). Hidden hard (o 0) while the phone zooms, while a punch-in runs, while the phone enters, and
