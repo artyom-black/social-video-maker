@@ -622,6 +622,61 @@ function panels(t0, t1, { n = 2, y = 470, h = 900, slant = 90, gap = 16, colors 
   return { inner: P_.map(p => p.inner), e: P_.map(p => p.e), end: t0 + (n - 1) * step + .22 };
 }
 
+// stencil(segs, t0, {x, y, size, board, paint, tape, lay, spray, peel, step, width, show}) – a MASKING-TAPE STENCIL
+// (agent, 2026-12-30, from @kaydeechurch's sticker → spray → peel table makeover, 1.7M): straight tape strips are laid one by one
+// (segs = [[x0, y0, x1, y1], ...] in a 0..100 box, each strip rolls out from x0,y0 with a brush tick), a spray coat mists over the
+// board (paint opacity grows, mist puffs drift, whoosh hiss), then each strip PEELS from its start to its end – a curled, shaded
+// lifted end follows the peel front with a shadow under it (swish) – and leaves the unpainted board colour: the hidden shape appears.
+// Times: lay = [t, t2] (strips spread over it), spray = [t, t2], peel = [t, t2]. place(t) -> {x, y, s, r} moves the board later (it scales around its centre). The board is the element; returns {e, peeled(t) 0..1,
+// sprayed(t) 0..1, tip(t) -> {x, y} (the frame position of the strip being laid or peeled – put a hand there)}.
+function stencil(segs, t0, { x = 140, y = 520, size = 800, board = '#f4efe6', paint = '#e8344a', tape = '#e9d7a4', lay = [0, 1], spray = [1.2, 2.2], peel = [2.6, 4],
+  width = 7.5, show = () => true, round = 26, place = null } = {}) {
+  const ns = 'http://www.w3.org/2000/svg', L = s => Math.hypot(s[2] - s[0], s[3] - s[1]);
+  const e = mk(`<svg width="${size}" height="${size}" viewBox="-4 -4 108 108" style="overflow:visible"><defs>
+      <filter id="stN"><feTurbulence type="fractalNoise" baseFrequency="2.4" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .55 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+      <linearGradient id="stC" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff6d8"/><stop offset=".5" stop-color="${tape}"/><stop offset="1" stop-color="#a88a50"/></linearGradient></defs>
+    <rect x="-4" y="-4" width="108" height="108" rx="${round / 10}" fill="${board}" stroke="rgba(0,0,0,.35)" stroke-width=".8"/>
+    <rect class="stP" x="-4" y="-4" width="108" height="108" rx="${round / 10}" fill="${paint}" opacity="0"/>
+    <rect class="stG" x="-4" y="-4" width="108" height="108" rx="${round / 10}" fill="${paint}" filter="url(#stN)" opacity="0"/>
+    <g class="stK"></g><g class="stT"></g><g class="stL"></g></svg>`);
+  const gK = e.querySelector('.stK'), gT = e.querySelector('.stT'), gL = e.querySelector('.stL'), pR = e.querySelector('.stP'), pG = e.querySelector('.stG');
+  const n = segs.length, S = segs.map((s, i) => {
+    const mkL = (g, st, w) => { const l = document.createElementNS(ns, 'line'); ['x1', 'y1', 'x2', 'y2'].forEach((a, j) => l.setAttribute(a, s[j])); l.setAttribute('stroke', st); l.setAttribute('stroke-width', w); l.setAttribute('stroke-linecap', 'butt'); g.appendChild(l); return l; };
+    const clean = mkL(gK, board, width), tp = mkL(gT, tape, width), over = mkL(gT, paint, width);   // solid colours: a gradient on a vertical/horizontal line has a 0-size box and vanishes
+    const len = L(s); [clean, tp, over].forEach(l => { l.setAttribute('stroke-dasharray', `${len} ${len + 1}`); });
+    const curl = document.createElementNS(ns, 'g'); curl.innerHTML = `<rect x="0" y="${-width / 2}" width="${width * 1.6}" height="${width}" fill="rgba(0,0,0,.28)" transform="translate(1.2 1.6)"/><rect x="0" y="${-width / 2}" width="${width * 1.6}" height="${width}" fill="url(#stC)" stroke="rgba(90,60,20,.5)" stroke-width=".4"/>`;
+    gL.appendChild(curl);
+    const tl = lay[0] + (lay[1] - lay[0]) * i / n, tl2 = tl + (lay[1] - lay[0]) / n * .85, tp0 = peel[0] + (peel[1] - peel[0]) * i / n, tp1 = tp0 + (peel[1] - peel[0]) / n * .85;
+    ev(tl, 'brush'); ev(tp0, 'swish');
+    return { s, len, clean, tp, over, curl, tl, tl2, tp0, tp1, ang: Math.atan2(s[3] - s[1], s[2] - s[0]) * 180 / Math.PI };
+  });
+  for (let t = spray[0]; t < spray[1]; t += .28) ev(t, 'whoosh', { dir: 1 });
+  const sprayed = t => eio(P(t, spray[0], spray[1])), peeled = t => P(t, peel[0], peel[1]);
+  const puffs = Array.from({ length: 7 }, (_, i) => mk(`<div style="width:${360 + i * 40}px;height:${360 + i * 40}px;border-radius:50%;background:radial-gradient(circle,${paint}88 0,${paint}00 65%);filter:blur(6px)"></div>`));
+  add(t => {
+    const on = show(t); if (!on) { T(e, { o: 0 }); puffs.forEach(p => T(p, { o: 0 })); return; }
+    const pl = place ? place(t) : { x, y }; T(e, { x: pl.x, y: pl.y, s: pl.s || 1, r: pl.r || 0, o: 1 });
+    const k = sprayed(t); pR.setAttribute('opacity', (k * .96).toFixed(3)); pG.setAttribute('opacity', (k * .9).toFixed(3));
+    S.forEach(q => {
+      const kl = eo(P(t, q.tl, q.tl2)), kp = eio(P(t, q.tp0, q.tp1)), vis = kl > 0 && kp < 1;
+      // tape: drawn from 0 to kl·len, then peeled from the start: the remaining part is [kp·len, len]
+      const a = kp * q.len, b = kl * q.len;
+      [q.tp, q.over].forEach(l => { l.setAttribute('stroke-dasharray', `0 ${a.toFixed(2)} ${Math.max(0, b - a).toFixed(2)} ${q.len + 2}`); l.style.visibility = vis ? 'visible' : 'hidden'; });
+      q.over.setAttribute('opacity', (k * .93).toFixed(3));
+      q.clean.style.visibility = 'visible';
+      const lifting = kp > 0 && kp < 1, fx = q.s[0] + (q.s[2] - q.s[0]) * kp, fy = q.s[1] + (q.s[3] - q.s[1]) * kp;
+      q.curl.style.visibility = lifting ? 'visible' : 'hidden';
+      if (lifting) q.curl.setAttribute('transform', `translate(${fx.toFixed(2)} ${fy.toFixed(2)}) rotate(${(q.ang + 180 - 28 * Math.sin(kp * Math.PI)).toFixed(1)}) scale(${(1 + .25 * Math.sin(kp * Math.PI)).toFixed(3)} 1)`);
+    });
+    puffs.forEach((p, i) => { const tt = P(t, spray[0] + i * .1, spray[1] + .5), o = tt > 0 && tt < 1 ? Math.sin(tt * Math.PI) * .55 : 0;
+      T(p, { x: x + size * (.1 + (i * .37) % .8) - 200 + Math.sin(t * 2 + i) * 40, y: y + size * (.15 + (i * .53) % .7) - 200 - tt * 120, s: .8 + tt * .7, o }); });
+  });
+  const tip = t => { const q = S.find(q => t >= q.tl && t < q.tl2) || S.find(q => t >= q.tp0 && t < q.tp1); if (!q) return null;
+    const k = t < q.tl2 && t >= q.tl ? eo(P(t, q.tl, q.tl2)) : eio(P(t, q.tp0, q.tp1));
+    const u = (q.s[0] + (q.s[2] - q.s[0]) * k + 4) / 108 * size, v = (q.s[1] + (q.s[3] - q.s[1]) * k + 4) / 108 * size; return { x: x + u, y: y + v }; };
+  return { e, peeled, sprayed, tip };
+}
+
 // appTitle(A, html, t0, t1, {y, size, color, w, css}) – the one headline line above an appShow() phone that can NEVER touch the app
 // (agent, 2026-12-18: 12-18 video 3 was rejected for "text covers the app" – a headline faded with 1 - zoomK was still >50 % visible
 // while the phone already grew into it). Hidden hard (o 0) while the phone zooms, while a punch-in runs, while the phone enters, and
