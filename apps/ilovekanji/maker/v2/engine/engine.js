@@ -723,6 +723,35 @@ function impact(t0, { x = 540, y = 900, dur = .45, color = '#ffffff', ink = '#11
   hit(t0, str, y); shake(t0, str, .5);
 }
 
+// storm(items, t0, t1, {...}) – OBJECT STORM (agent, 2026-12-31): a rain/burst of real objects (bills, cards, kanji tiles,
+// petals) falling through the frame in 3 depth layers – near ones big, fast and blurred, far ones small and soft, each one
+// tumbling (rotate + a 3D flip on rotateY) and swaying. From @ryanair "what passengers expect for €19.99" (1.3M): the payoff is
+// a money storm filling the cabin. items: html strings (cycled); burst: the first .35 s explodes out of (bx, by) before gravity
+// takes over (a "jackpot" pop) – or null for plain rain. Under the HUD (CAM layer) by default; returns {els, k(t)} (k = density 0..1).
+function storm(items, t0, t1, { n = 42, burst = null, from = -260, to = 2150, depth = [.45, 1.35], speed = 1, spin = 1, sway = 70,
+  fade = .3, parent = CAM, sound = true, front = true } = {}) {
+  let sd = Math.floor(t0 * 977) + 3; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const P0 = Array.from({ length: n }, (_, i) => ({ html: items[i % items.length], x: r() * 1180 - 50, d: r(), ph: r() * 6.28,
+    v: (680 + r() * 520), rs: (r() - .5) * 360 * spin, fs: (1.5 + r() * 2.5) * spin, delay: r() * (burst ? .12 : Math.min(1.2, (t1 - t0) * .5)),
+    ang: r() * 6.2832, pw: 900 + r() * 900 })).sort((a, b) => a.d - b.d);
+  const els = P0.map(p => mk(`<div style="display:inline-block">${p.html}</div>`, '', parent));
+  if (sound) { ev(t0, burst ? 'hit' : 'whoosh'); if (t1 - t0 > 1.2) ev(t0 + .5, 'swish'); }
+  const k = t => clamp(P(t, t0, t0 + .25) * (1 - P(t, t1 - fade, t1)), 0, 1);
+  add(t => P0.forEach((p, i) => { const e = els[i], d = t - t0 - p.delay;
+    if (t < t0 || t > t1 || d < 0) { T(e, { o: 0 }); return; }
+    const sc = lerp(depth[0], depth[1], p.d), sp = p.v * speed * (.55 + .7 * p.d);
+    let x, y;
+    if (burst) { const out = 1 - Math.exp(-d * 6); x = burst[0] + Math.cos(p.ang) * p.pw * out * (.5 + p.d * .6);
+      y = burst[1] + Math.sin(p.ang) * p.pw * out * .7 - 500 * out + 900 * d * d * speed; }
+    else { const span = to - from; y = from + ((d * sp + p.x * 1.7) % span); x = p.x; }
+    x += Math.sin(t * 1.7 + p.ph) * sway * (.5 + p.d);
+    const fast = burst ? Math.max(0, 1 - d * 3) : 0;
+    T(e, { x: x - 60 * sc, y, s: sc, r: p.rs * d + p.ph * 20, ry: Math.sin(d * p.fs + p.ph) * 75, o: k(t) * (.55 + .45 * p.d),
+      blur: Math.abs(p.d - .55) * 7 + fast * 6 + (p.d > .9 ? 3 : 0) });
+  }));
+  return { els, k };
+}
+
 // dof(keys, {max}) – RACK FOCUS / depth of field (agent, 2026-12-20): keys [[t, focusDepth], ...] (depth 0 = nearest, 1 = farthest);
 // returns F(t, depth) -> blur px for a layer at that depth: T(e, {..., blur: F(t, .8)}). The focus glides between keys (eased), so a
 // shot can pull from the foreground character to the thing behind them – the cinematic "look over there" move. A swish on each pull.
