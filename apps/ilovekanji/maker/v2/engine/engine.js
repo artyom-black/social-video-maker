@@ -910,6 +910,42 @@ function bokeh(n = 14, colors = ['#ffffff'], { y0 = 0, y1 = 1920, z = 5, t0 = -1
   add(t => L.forEach(b => { if (t < t0 || t > t1) return T(b.e, { o: 0 }); T(b.e, { x: b.x - b.sz / 2 + Math.sin(t * .4 * b.d + b.ph) * 60 * b.d, y: b.y - b.sz / 2 - t * 30 * b.d, o: op * (.5 + .5 * Math.sin(t * 1.3 + b.ph)) }); }));
 }
 
+// beams(t0, t1, {...}) – STAGE LIGHTS / volumetric spotlight beams (agent, 2027-01-01): n soft light cones hang from the top of the
+// frame and sweep left-right (TV game show, concert, interrogation, chess final), screen-blended so they light what they cross, with
+// a bright pool where each one hits the floor. focus: [[t0, t1, x, y], ...] – during each window every beam swings onto (x, y)
+// (the "spotlight on YOU" beat: the contestant, the guilty one, the last piece), a stamp on the snap. color per beam (cycled).
+// From @duolingo's game-show skit "ningun streaks ni ningun freezes" (1.0M, 2026-12-30) and its chess standoff (677K): a
+// spotlit stage makes a flat cartoon set read as a live show. In the CAM layer (moves with the camera); returns {k(t)} (0..1 on).
+function beams(t0, t1, { n = 4, colors = ['#ffffff'], top = -120, spread = 24, speed = .6, o = .32, w = 300, len = 2300, floor = 1560,
+  focus = [], z = 4, parent = CAM } = {}) {
+  const B0 = Array.from({ length: n }, (_, i) => {
+    const c = colors[i % colors.length];
+    const beam = mk(`<div style="width:${w}px;height:${len}px;clip-path:polygon(44% 0,56% 0,100% 100%,0 100%);
+      background:linear-gradient(180deg,${c} 0,${c}cc 20%,${c}55 65%,transparent 100%);filter:blur(14px);mix-blend-mode:screen"></div>`, '', parent,
+      `transform-origin:50% 0;mix-blend-mode:screen`);
+    const pool = mk(`<div style="width:${w * 1.5}px;height:${w * .42}px;border-radius:50%;background:radial-gradient(ellipse at 50% 50%,${c} 0,${c}66 40%,transparent 72%);filter:blur(10px)"></div>`, '', parent, 'mix-blend-mode:screen');
+    beam.dataset.z = z; pool.dataset.z = z;
+    return { beam, pool, x0: 1080 * (i + .5) / n, ph: i * 1.9 + .7 };
+  });
+  focus.forEach(f => ev(f[0], 'stamp'));
+  const on = t => Math.min(eo(P(t, t0, t0 + .35)), 1 - P(t, t1, t1 + .3));
+  add(t => {
+    const k = on(t);
+    const F = focus.find(f => t >= f[0] - .25 && t < f[1] + .35);
+    const fk = F ? Math.min(ex(P(t, F[0] - .25, F[0])), 1 - eio(P(t, F[1], F[1] + .35))) : 0;
+    B0.forEach(b => {
+      if (k <= 0) { T(b.beam, { o: 0 }); T(b.pool, { o: 0 }); return; }
+      let ang = Math.sin(t * speed + b.ph) * spread;                          // the sweep (degrees, 0 = straight down)
+      if (F) { const dx = F[2] - b.x0, dy = F[3] - top; ang = lerp(ang, -Math.atan2(dx, dy) * 180 / Math.PI, fk); }
+      const flick = 1 + .08 * Math.sin(t * 23 + b.ph * 5);                   // a live light never sits perfectly still
+      T(b.beam, { x: b.x0 - w / 2, y: top, r: ang, o: k * o * flick * (1 + fk * .8) });
+      const rad = ang * Math.PI / 180, fy = F ? lerp(floor, F[3] + 140, fk) : floor, dist = (fy - top) / Math.max(.3, Math.cos(rad));
+      T(b.pool, { x: b.x0 - Math.sin(rad) * dist - w * .75, y: fy - w * .21, o: k * o * 1.6 * flick });
+    });
+  });
+  return { k: on };
+}
+
 // ================================================================= FORMATS
 const FORMATS = {};
 
