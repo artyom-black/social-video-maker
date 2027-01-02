@@ -82,6 +82,7 @@ function appScreen(name, t0, t1, { from = 0, rate = 1, sound = true, gain = .9, 
 // hold = seconds) – the TikTok "zoom on the action" edit. Hide your headline while zoomed: o: 1 - A.zoomK(t).
 // Returns {e, at(moment) -> video time, zoomK(t) -> 0..1, box: {top: 410, bottom: 1876}}.
 function appShow(name, t0, t1, { from = 0, rate = 1, sound = true, gain = .9, clipAt, zoom = [], enter = 'rise', S = .74 } = {}) {
+  APPWIN.push([t0, t1]);
   const BZ = 30, TOP = 410, cy = TOP + (1920 + 2 * BZ) * S / 2, Y = cy - 960;
   const bez = mk(`<div style="position:absolute;left:0;top:0;width:${1080 + 2 * BZ}px;height:${1920 + 2 * BZ}px;border-radius:120px;background:linear-gradient(145deg,#2a2c33,#0b0c10 40%,#1b1d22);box-shadow:0 60px 120px rgba(10,15,40,.45),inset 0 0 0 4px #3a3d46"></div>
     <div style="position:absolute;left:${540 + BZ - 110}px;top:${BZ + 26}px;width:220px;height:58px;border-radius:29px;background:#050507"></div>`, '', CAM, `width:${1080 + 2 * BZ}px;height:${1920 + 2 * BZ}px`);
@@ -100,6 +101,11 @@ function appShow(name, t0, t1, { from = 0, rate = 1, sound = true, gain = .9, cl
       const zx = 540 - 540 - (fx - 540) * sz, zy = 1000 - 960 - (fy - 960) * sz;
       x = lerp(x, zx, zk); y = lerp(y, zy, zk); s = lerp(s, sz, zk);
     }
+    // the WHOLE phone stays inside the 1080×1920 frame, whatever zoom a video asks for (owner, 2027-01-02)
+    const M = 24, hw = (1080 + 2 * BZ) / 2, hh = (1920 + 2 * BZ) / 2;
+    s = Math.min(s, (1080 - 2 * M) / (2 * hw), (1920 - 2 * M) / (2 * hh));
+    x = Math.min(1080 - M - 540 - hw * s, Math.max(M - 540 + hw * s, x));
+    if (kin >= .999 || enter !== 'rise') y = Math.min(1920 - M - 960 - hh * s, Math.max(M - 960 + hh * s, y));
     return { x, y: y + out * 90, s, r: enter === 'rise' ? (1 - kin) * 5 : 0, o: clamp(k * 4) * (1 - out) };
   };
   const A = appScreen(name, t0, t1, { from, rate, sound, gain, clipAt, place, rounded: true });
@@ -371,6 +377,7 @@ const wordTime = (id, word, t0, last) => { const txt = D.lines[id] || '', lw = w
 const SHAKES = [], PUNCHES = [], FLASHES = [];
 const shake = (t, str = 1, dur = .45) => { SHAKES.push({ t, str, dur }); };
 const flash = (t, { color = '#ffffff', dur = .3, o = .9 } = {}) => { FLASHES.push({ t, color, dur, o }); };
+const APPWIN = [];   // [t0, t1] of every appShow() phone
 const punch = (t0, t1, { s = 1.22, x = 540, y = 900 } = {}) => { PUNCHES.push({ t0, t1, s, x, y }); ev(t0 - .06, 'swish'); };
 // punchK(t): 0..1 how far a punch-in is zoomed now – fade your headline with o: 1 - punchK(t) (zoomed text would leave the safe zone / cover the hero)
 const punchK = t => PUNCHES.reduce((m, p) => Math.max(m, Math.min(ex(P(t, p.t0 - .04, p.t0 + .12)), 1 - eio(P(t, p.t1 - .04, p.t1 + .18)))), 0);
@@ -393,7 +400,7 @@ function editCam(t) {            // -> {x, y, s, r, blur, axis, flash}
   let x = 0, y = 0, s = 1, r = 0, blur = 0, axis = 'x';
   SHAKES.forEach(k => { const d = t - k.t; if (d < 0 || d > k.dur) return; const a = k.str * Math.pow(1 - d / k.dur, 2);
     x += Math.sin(d * 83) * 26 * a; y += Math.cos(d * 71) * 20 * a; r += Math.sin(d * 57) * 1.6 * a; });
-  PUNCHES.forEach(p => { const k = Math.min(ex(P(t, p.t0, p.t0 + .12)), 1 - eio(P(t, p.t1, p.t1 + .18))); if (k <= 0) return;
+  PUNCHES.forEach(p => { if (APPWIN.some(([a, b]) => t > a - .3 && t < b + .3)) return; const k = Math.min(ex(P(t, p.t0, p.t0 + .12)), 1 - eio(P(t, p.t1, p.t1 + .18))); if (k <= 0) return;
     const sz = lerp(1, p.s, k); s *= sz; x += (540 - p.x) * sz * k; y += (900 - p.y) * sz * k;   // the punch point ends up at the centre of the frame (camera origin 540, 900)
     const v = t < p.t0 + .12 ? 1 - P(t, p.t0, p.t0 + .12) : t > p.t1 ? 1 - P(t, p.t1, p.t1 + .18) : 0; blur = Math.max(blur, v * 6); axis = 'y'; });
   WHIPS.forEach(w => { const d = t - w.t; if (d > -.1 && d < .13) blur = Math.max(blur, 60 * (1 - Math.abs(d) / (d < 0 ? .1 : .13))); });
