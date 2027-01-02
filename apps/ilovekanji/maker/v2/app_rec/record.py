@@ -21,6 +21,11 @@ SCENES = ["plan", "home", "study", "review", "flashcard", "quiz", "radicals", "d
 
 def _prepare():
     shutil.copy(os.path.join(HERE, "record.gd"), os.path.join(APP, "tools", "_rec.gd"))
+    # Movie Maker records at the project's viewport size (390x844), not at --resolution: the app was laid out for a
+    # 9:16 screen, stretched into that and cut off left and right (2027-01-02). Record at the real 1080x1920 instead.
+    with open(os.path.join(APP, "override.cfg"), "w") as f:
+        f.write("[display]\n\nwindow/size/viewport_width=1080\nwindow/size/viewport_height=1920\n"
+                "window/size/window_width_override=1080\nwindow/size/window_height_override=1920\n")
     if not os.path.isdir(os.path.join(APP, ".godot", "imported")):
         print("importing the app's assets (first run only)…", flush=True)
         subprocess.run([GODOT, "--headless", "--path", APP, "--import"], timeout=900,

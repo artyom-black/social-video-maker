@@ -384,10 +384,10 @@ func scene_review() -> void:
 	mark("card")
 	await seconds(1.3)
 	await tap(node("Flashcard"), "flip")
-	await seconds(1.8)
+	await seconds(3.5)
 	await tap(node("Rate_know"), "yes")
 	hide_finger()
-	await seconds(float(arg("hold", "1.5")))
+	await seconds(float(arg("hold", "2.5")))
 
 func scene_flashcard() -> void:
 	lesson_learner("flashcard", "山")
@@ -396,17 +396,17 @@ func scene_flashcard() -> void:
 	mark("start")
 	await seconds(1.4)
 	await tap(node("Flashcard"), "flip")
-	await seconds(1.8)
+	await seconds(3.5)
 	await tap(node("Rate_know"), "yes")
 	hide_finger()
-	await seconds(float(arg("hold", "1.5")))
+	await seconds(float(arg("hold", "2.5")))
 
 func scene_quiz() -> void:
 	lesson_learner("quiz", "水")
 	await open_app()
 	await learn("quiz")
 	mark("start")
-	await seconds(1.6)
+	await seconds(2.4)
 	var right: Node = null
 	var answers := node("QuizAnswers")
 	if answers != null:
@@ -414,7 +414,12 @@ func scene_quiz() -> void:
 			if bool(button.get_meta("right", false)): right = button
 	await tap(right, "answer")
 	hide_finger()
-	await seconds(float(arg("hold", "2.2")))
+	# The app moves on ~0.6 s after a right answer: slow its clock so the viewer can read the result.
+	await seconds(0.4)
+	Engine.time_scale = 0.001
+	await seconds(float(arg("hold", "3.5")))
+	Engine.time_scale = 1.0
+	await seconds(0.4)
 
 func scene_radicals() -> void:
 	lesson_learner("kanji_math", "休")
@@ -435,7 +440,7 @@ func scene_radicals() -> void:
 		await seconds(0.7)
 	mark("built")
 	hide_finger()
-	await seconds(float(arg("hold", "2.5")))
+	await seconds(float(arg("hold", "4")))
 
 func scene_drawing() -> void:
 	lesson_learner("drawing", "休")
@@ -448,7 +453,7 @@ func scene_drawing() -> void:
 	await trace(pad)
 	mark("drawn")
 	hide_finger()
-	await seconds(float(arg("hold", "2")))
+	await seconds(float(arg("hold", "3.5")))
 
 func scene_kana() -> void:
 	make_new_learner(arg("level", "N5"), int(arg("goal", "5")))
@@ -476,7 +481,7 @@ func scene_kana() -> void:
 	await trace(pad, 0.55)
 	mark("drawn")
 	hide_finger()
-	await seconds(float(arg("hold", "2")))
+	await seconds(float(arg("hold", "3")))
 
 ## Library: a kanji writes itself; a tap splits it into its parts.
 func scene_library() -> void:
