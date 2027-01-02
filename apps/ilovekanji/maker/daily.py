@@ -135,6 +135,7 @@ def main():
             continue
         problems = rep["errors"][:2] + [f"text outside the safe zone: {s}" for s in rep["safe_zone"]] + [f"text covers the app: {s}" for s in rep.get("over_app", [])] + [f"overlap: {s}" for s in rep.get("overlap", [])]
         if rep["still"]: log.append(("warn", f"video {slot}: little movement at " + ", ".join(rep["still"])))
+        if rep.get("physics"): log.append(("warn", f"video {slot}: physics – " + "; ".join(rep["physics"][:6])))
         status = "ok" if not problems else "failed"
         rows.append({"date": str(date), "slot": slot, "file": name + ".mp4", "format": v["format"], "level": v["level"], "kanji": v["kanji"], "hook": v["hook"]["id"],
                      "status": status, "duration": f"{rep['duration']:.1f}", "checks": "; ".join(problems) or "all passed",

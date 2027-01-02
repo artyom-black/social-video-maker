@@ -58,7 +58,7 @@ function drawClip(cv, name, ct) {
 function appPhone(name, t0, t1, { from = 0, rate = 1, sound = true, gain = .9, place, clipAt } = {}) {
   const e = mk('', 'phone', CAM, 'width:540px;height:960px'); e.dataset.z = 50;
   const cv = document.createElement('canvas'); cv.width = 810; cv.height = 1440; cv.style.cssText = 'width:540px;height:960px;display:block'; e.appendChild(cv);
-  if (sound && !clipAt && Math.abs(rate - 1) < .01) ev(t0, 'clip', { name, from, gain });
+  if (sound && !clipAt && Math.abs(rate - 1) < .01) ev(t0, 'clip', { name, from, gain, dur: t1 - t0 + .15 });   // the app's sound stops when the phone leaves (2027-01-02)
   add(t => { if (t < t0 - .6 || t > t1 + .6) return T(e, { o: 0 }); drawClip(cv, name, clipAt ? clipAt(t) : from + Math.max(0, t - t0) * rate);
     T(e, place ? place(t) : { x: 259, y: 440, o: 1 }); });
   return { e, at: m => t0 + (clipMoment(name, m) - from) / rate };
@@ -69,7 +69,7 @@ function appPhone(name, t0, t1, { from = 0, rate = 1, sound = true, gain = .9, p
 function appScreen(name, t0, t1, { from = 0, rate = 1, sound = true, gain = .9, place, clipAt, rounded = true } = {}) {
   const e = mk('', 'phone', CAM, `width:1080px;height:1920px;border:0;${rounded ? 'border-radius:64px;box-shadow:0 40px 90px rgba(20,30,60,.30),0 0 0 3px rgba(20,20,30,.10)' : 'border-radius:0;box-shadow:none'}`); e.dataset.z = 40;
   const cv = document.createElement('canvas'); cv.width = 810; cv.height = 1440; cv.style.cssText = 'width:1080px;height:1920px;display:block'; e.appendChild(cv);
-  if (sound && !clipAt && Math.abs(rate - 1) < .01) ev(t0, 'clip', { name, from, gain });
+  if (sound && !clipAt && Math.abs(rate - 1) < .01) ev(t0, 'clip', { name, from, gain, dur: t1 - t0 + .15 });   // the app's sound stops when the phone leaves (2027-01-02)
   add(t => { if (t < t0 - .6 || t > t1 + .6) return T(e, { o: 0 }); drawClip(cv, name, clipAt ? clipAt(t) : from + Math.max(0, t - t0) * rate);
     T(e, place ? place(t) : { x: 0, y: 0, o: 1 }); });
   return { e, at: m => t0 + (clipMoment(name, m) - from) / rate };
@@ -869,8 +869,27 @@ function toon({ skin = '#f2c6a0', hair = '#2b1d16', style = 'short', shirt = '#3
   const mouths = { flat: 'M180 282 Q210 288 240 282', smile: 'M170 272 Q210 312 250 272 Q210 292 170 272Z', grin: 'M160 266 Q210 330 260 266 Z', O: 'M190 286 Q210 250 230 286 Q210 322 190 286Z',
     frown: 'M180 296 Q210 270 240 296', grit: 'M172 278 L248 278 L244 300 L176 300Z', smirk: 'M182 286 Q226 292 252 268', wail: 'M168 300 Q210 240 252 300 Q210 336 168 300Z', side: 'M196 288 Q222 290 244 280' };
   toon.blinkSeed = (toon.blinkSeed || 0) + 1.7;
-  const bs = toon.blinkSeed;
-  return { e, head, armL, armR, pose(t, { x = 0, y = 0, s = 1, r = 0, mood = 'neutral', look = [0, 0], talk = false, armL: aL = 0, armR: aR = 0, sq = 0, lean = 0, o = 1, flip = false } = {}) {
+  const bs = toon.blinkSeed, ST = { t: -9, aL: 0, aR: 0, o: 0 }, name = 'toon' + toon.n;
+  RIG.push({ name, log: [] }); const LOG = RIG[RIG.length - 1].log;
+  const self = { e, head, armL, armR, name, last: null,
+  // hand(side) -> {x, y}: where this toon's left/right HAND is in frame pixels right now (after the last pose) – put a held
+  // object there every frame (after pose()) so it never leaves the hand: T(cup, { x: c.hand('R').x - 40, y: c.hand('R').y - 60 }).
+  hand(side = 'R') { const L = self.last; if (!L) return { x: 0, y: 0 };
+    const left = (side === 'L') !== L.flip, a = (left ? L.aL : -L.aR) * Math.PI / 180, S = left ? [120, 410] : [300, 410], H = left ? [84, 572] : [336, 572];
+    const dx = H[0] - S[0], dy = H[1] - S[1]; let px = S[0] + dx * Math.cos(a) - dy * Math.sin(a), py = S[1] + dx * Math.sin(a) + dy * Math.cos(a) + L.bob * .3;
+    if (L.flip) px = 420 - px;
+    const rr = L.r * Math.PI / 180, qx = (px - 210) * L.s, qy = (py - 640) * L.s;
+    return { x: L.x + 210 + qx * Math.cos(rr) - qy * Math.sin(rr), y: L.y + 640 + qx * Math.sin(rr) + qy * Math.cos(rr) }; },
+  pose(t, { x = 0, y = 0, s = 1, r = 0, mood = 'neutral', look = [0, 0], talk = false, armL: aL = 0, armR: aR = 0, sq = 0, lean = 0, o = 1, flip = false } = {}) {
+    // PHYSICS (owner, 2027-01-02: "a hand flipping around at random"): arms are joint-limited (-40..175 deg from hanging down)
+    // and never snap – a new target angle is reached along an eased swing (max ~14 deg per frame, ~0.12 s time constant).
+    // The swing resets only when the toon was hidden or time jumped (a seek), so a cut can still re-pose a character.
+    aL = clamp(aL, -40, 175); aR = clamp(aR, -40, 175);
+    const dt = t - ST.t;
+    if (dt <= 0 || dt > .2 || ST.o <= .002) { ST.aL = aL; ST.aR = aR; }
+    else { const k = 1 - Math.exp(-dt / .12), mx = 420 * dt;
+      ST.aL += clamp((aL - ST.aL) * k, -mx, mx); ST.aR += clamp((aR - ST.aR) * k, -mx, mx); }
+    ST.t = t; ST.o = o; aL = ST.aL; aR = ST.aR;
     const m = M[mood] || M.neutral, bob = Math.sin(t * 2.2 + bs) * 4;
     const ph = (t * .37 + bs * .13) % 1, blink = ph < .035 ? Math.sin(ph / .035 * Math.PI) : 0;
     const lid = Math.max(m[4], blink);
@@ -889,9 +908,70 @@ function toon({ skin = '#f2c6a0', hair = '#2b1d16', style = 'short', shirt = '#3
     T(e, { x, y: y + bob * .2, s, r: r + lean * 3, o });
     e.firstElementChild.style.transform = `scale(${flip ? -1 : 1},1) scale(${(1 + sq * .12).toFixed(3)},${(1 - sq * .12).toFixed(3)})`;
     e.firstElementChild.style.transformOrigin = '210px 640px';
+    self.last = { x, y: y + bob * .2, s, r: r + lean * 3, aL, aR, flip, bob, o };
+    LOG.push([+t.toFixed(3), +x.toFixed(1), +(y + bob * .2).toFixed(1), +s.toFixed(3), +o.toFixed(2), +aL.toFixed(1), +aR.toFixed(1)]);
   } };
+  return self;
 }
 toon.n = 0;
+// RIG AUDIT (agent, 2027-01-02): every toon logs its pose each frame; rigAudit() steps through ALL rendered frames and lists what
+// breaks physics while the toon is visible in two consecutive frames and no cut (whip / zoom cut / CUTS) is within 0.12 s:
+// a body jump > 60 px or a size jump > 8 % in one frame (teleport / pop), an arm turning > 16 deg in one frame (a flipping hand),
+// an arm outside its joint limits. Held objects: held(obj, toon, side, {dx, dy, max}) registers an object that must stay in that
+// hand – every frame its distance from the hand is checked (> max px = "dropped"). The maker logs the list as a warning.
+// ikArm({sx, sy, l1, l2, bend, sleeve, skin, pen}) – a TWO-BONE ARM that reaches for a point (agent, 2027-01-02): a shoulder fixed
+// at (sx, sy) (usually just outside the frame), an upper arm of length l1 and a forearm of length l2 that NEVER change, the elbow
+// bending to one side only (bend 1 | -1), a hand at the wrist and an optional pen/brush whose tip is exactly the target point.
+// set(t, x, y, o) every frame: the pen tip goes to (x, y) (clamped to the arm's reach – the audit reports if it had to clamp).
+// Use it for a hand that writes, points, taps or grabs: the limb lengths and the joint are physically correct in every frame.
+function ikArm({ sx = 1150, sy = 2050, l1 = 620, l2 = 560, bend = 1, sleeve = '#3a6ad8', skin = '#f0c4a0', pen = '#1a1a2e', penLen = 130, w = 1 } = {}) {
+  const e = mk(`<svg width="1080" height="1920" viewBox="0 0 1080 1920" style="overflow:visible"><path class="up" stroke="${shade(sleeve, -.3)}" stroke-width="${128 * w}" stroke-linecap="round" fill="none"/>
+    <path class="up2" stroke="${sleeve}" stroke-width="${112 * w}" stroke-linecap="round" fill="none"/><path class="fo" stroke="${shade(skin, -.25)}" stroke-width="${84 * w}" stroke-linecap="round" fill="none"/>
+    <path class="fo2" stroke="${skin}" stroke-width="${72 * w}" stroke-linecap="round" fill="none"/><path class="cuff" stroke="${shade(sleeve, .15)}" stroke-width="${30 * w}" stroke-linecap="butt" fill="none"/>
+    ${pen ? `<path class="pen" stroke="${pen}" stroke-width="${26 * w}" stroke-linecap="round" fill="none"/><path class="pen2" stroke="rgba(255,255,255,.35)" stroke-width="${7 * w}" stroke-linecap="round" fill="none"/>` : ''}
+    <ellipse class="hand" rx="${52 * w}" ry="${44 * w}" fill="${skin}" stroke="#1a1216" stroke-width="5"/><ellipse class="thumb" rx="${20 * w}" ry="${30 * w}" fill="${skin}" stroke="#1a1216" stroke-width="4"/></svg>`);
+  const q = c => e.querySelector('.' + c), R = { name: 'ikArm' + (++ikArm.n), log: [], ik: true }; RIG.push(R);
+  const self = { e, last: null, set(t, x, y, o = 1) {
+    if (o <= .002) { self.last = null; return T(e, { o: 0 }); }
+    let dx = sx - x, dy = sy - y, dl = Math.hypot(dx, dy) || 1; const W = { x: x + dx / dl * penLen, y: y + dy / dl * penLen };
+    let vx = W.x - sx, vy = W.y - sy, d = Math.hypot(vx, vy), dc = clamp(d, Math.abs(l1 - l2) + 1, l1 + l2 - 1), clampd = Math.abs(dc - d) > .5;
+    const th = Math.atan2(vy, vx), a = Math.acos(clamp((l1 * l1 + dc * dc - l2 * l2) / (2 * l1 * dc), -1, 1));
+    const El = { x: sx + l1 * Math.cos(th + bend * a), y: sy + l1 * Math.sin(th + bend * a) };
+    const fa = Math.atan2(W.y - El.y, W.x - El.x), Wr = { x: El.x + l2 * Math.cos(fa), y: El.y + l2 * Math.sin(fa) };
+    const L = (c, a1, b1) => { const el = q(c); if (el) el.setAttribute('d', `M${a1.x.toFixed(1)} ${a1.y.toFixed(1)} L${b1.x.toFixed(1)} ${b1.y.toFixed(1)}`); };
+    L('up', { x: sx, y: sy }, El); L('up2', { x: sx, y: sy }, El); L('fo', El, Wr); L('fo2', El, Wr);
+    L('cuff', { x: El.x + (Wr.x - El.x) * .08, y: El.y + (Wr.y - El.y) * .08 }, { x: El.x + (Wr.x - El.x) * .14, y: El.y + (Wr.y - El.y) * .14 });
+    const tip = clampd ? { x: Wr.x - dx / dl * penLen, y: Wr.y - dy / dl * penLen } : { x, y };
+    L('pen', Wr, tip); L('pen2', { x: Wr.x - 6, y: Wr.y - 6 }, { x: tip.x + (Wr.x - tip.x) * .4 - 6, y: tip.y + (Wr.y - tip.y) * .4 - 6 });
+    const h = q('hand'), th2 = q('thumb'), ang = Math.atan2(Wr.y - El.y, Wr.x - El.x) * 180 / Math.PI;
+    h.setAttribute('cx', Wr.x.toFixed(1)); h.setAttribute('cy', Wr.y.toFixed(1)); h.setAttribute('transform', `rotate(${ang.toFixed(1)} ${Wr.x.toFixed(1)} ${Wr.y.toFixed(1)})`);
+    th2.setAttribute('cx', (Wr.x - 30).toFixed(1)); th2.setAttribute('cy', (Wr.y - 20).toFixed(1));
+    T(e, { o }); self.last = { El, Wr, tip };
+    R.log.push([+t.toFixed(3), +Wr.x.toFixed(1), +Wr.y.toFixed(1), +Math.hypot(El.x - sx, El.y - sy).toFixed(1), +Math.hypot(Wr.x - El.x, Wr.y - El.y).toFixed(1), clampd ? 1 : 0]);
+  } };
+  return self;
+}
+ikArm.n = 0;
+const RIG = [], HELD = [];
+function held(getXY, c, side = 'R', { max = 90 } = {}) { HELD.push({ getXY, c, side, max, log: [] }); add(t => {
+  const H = HELD.find(h => h.getXY === getXY && h.c === c), L = c.last; if (!L || L.o < .5) return; const p = getXY(t); if (!p) return;
+  const hp = c.hand(side); H.log.push([+t.toFixed(3), +Math.hypot(p.x - hp.x, p.y - hp.y).toFixed(1)]); }); }
+function rigAudit() {
+  const cuts = [...WHIPS.map(w => w.t), ...ZOOMS, ...(FMT.cuts || [])], nearCut = t => cuts.some(c => Math.abs(t - c) < .12), out = [];
+  RIG.filter(R => R.ik).forEach(R => { let bad = {}; R.log.forEach((b, i) => { const a = R.log[i - 1];
+      if (b[5]) (bad['out of reach'] = bad['out of reach'] || []).push(b[0]);
+      if (a && b[0] - a[0] < .05 && !nearCut(b[0]) && Math.hypot(b[1] - a[1], b[2] - a[2]) > 80) (bad['hand jump'] = bad['hand jump'] || []).push(b[0]); });
+    Object.entries(bad).forEach(([k, ts]) => out.push(`${R.name} ${k} ×${ts.length} at ${ts.slice(0, 4).map(v => v.toFixed(2)).join(', ')}s`)); });
+  RIG.filter(R => !R.ik).forEach(R => { let bad = {}; for (let i = 1; i < R.log.length; i++) { const a = R.log[i - 1], b = R.log[i];
+      if (b[0] - a[0] > .05 || a[4] < .5 || b[4] < .5 || nearCut(b[0])) continue;
+      const mv = Math.hypot(b[1] - a[1], b[2] - a[2]), sc = Math.abs(b[3] - a[3]) / a[3], arm = Math.max(Math.abs(b[5] - a[5]), Math.abs(b[6] - a[6]));
+      const k = mv > 60 ? 'body jump' : sc > .08 ? 'size pop' : arm > 16 ? 'arm flip' : b[5] < -40.5 || b[5] > 175.5 || b[6] < -40.5 || b[6] > 175.5 ? 'joint limit' : null;
+      if (k) (bad[k] = bad[k] || []).push(b[0]); }
+    Object.entries(bad).forEach(([k, ts]) => out.push(`${R.name} ${k} ×${ts.length} at ${ts.slice(0, 4).map(v => v.toFixed(2)).join(', ')}s`)); });
+  HELD.forEach(H => { const d = H.log.filter(([t, dd]) => dd > H.max && !nearCut(t)); if (d.length) out.push(`${H.c.name} dropped the held object ×${d.length} at ${d.slice(0, 4).map(v => v[0].toFixed(2)).join(', ')}s`); });
+  return out;
+}
+window.rigAudit = rigAudit;
 // accessories (agent, 2026-12-18): toon({ acc: ['shades', 'cap', 'pearls', 'headphones', 'chef', 'bow'] }) – props that make one rig
 // read as many different people (a diva in sunglasses, a driver, a chef). Drawn in the head's own coordinates, so they act with it.
 toon.acc = (list, id) => (list || []).map(a => ({

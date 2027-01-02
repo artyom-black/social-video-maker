@@ -114,6 +114,8 @@ def render(D, out_mp4, work, cover_jpg=None, cover_t=1.2):
             if cover_jpg and abs(t - cover_t) < .5 / FPS:
                 Image.open(BytesIO(jpg)).convert("RGB").save(cover_jpg, quality=90)
         enc.stdin.close(); enc.wait()
+        try: report["physics"] = pg.evaluate("window.rigAudit ? rigAudit() : []")   # rig physics over every rendered frame (2027-01-02)
+        except Exception as e: report["physics"] = [f"audit failed: {e}"]
         b.close()
     # a text block that pokes out for a single moment while flying out is fine; 0.4 s or more is not
     report["safe_zone"] = [f"'{k}' {v[0]}-{v[-1]}s" for k, v in bad.items() if v[-1] - v[0] >= .4]
