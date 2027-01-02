@@ -13,9 +13,13 @@ extends SceneTree
 const Storage = preload("res://scripts/storage.gd")
 const Content = preload("res://scripts/content.gd")
 const Purchases = preload("res://scripts/purchases.gd")
+const Prefs = preload("res://scripts/prefs.gd")
+const WhatsNew = preload("res://scripts/whats_new.gd")
+const Village = preload("res://scripts/village.gd")
 
 const FILES := ["user://progress.json", "user://progress.json.bak", "user://progress.json.tmp",
-	"user://welcome.json", "user://purchase.json", "user://subscription.json", "user://kana.json"]
+	"user://welcome.json", "user://purchase.json", "user://subscription.json", "user://preview.json",
+	"user://prefs.cfg", "user://whats_new_seen.json", "user://kana_practice.cfg"]
 
 var main: Control
 var args: Dictionary = {}
@@ -59,6 +63,7 @@ func wait_for(check: Callable, timeout: float = 8.0) -> bool:
 func clear_files() -> void:
 	for file in FILES:
 		if FileAccess.file_exists(file): DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+	Prefs.forget()
 
 # ---------------------------------------------------------------- finger
 
@@ -265,7 +270,8 @@ func lesson_learner(method: String, fallback_kanji: String) -> void:
 	make_lesson_learner(method, kanji, arg("level", str(Content.by_id(kanji_id(kanji)).get("level", "N5"))), int(arg("goal", "5")))
 
 ## No pop-ups over the scene: method intros seen, no flip demo, no reminder
-## prompt, today's streak celebration already shown.
+## prompt, today's streak celebration already shown, the "What's new" sheet of
+## this version read and every village friend already greeted.
 func quiet(store, _history: bool) -> void:
 	var next: Dictionary = store.data.duplicate(true)
 	next.study_started = true
@@ -277,6 +283,11 @@ func quiet(store, _history: bool) -> void:
 	next.celebration_seen = Time.get_date_string_from_system()
 	next.progress_seen_at = Time.get_unix_time_from_system()
 	store.commit(next)
+	var news := FileAccess.open(WhatsNew.STATE_PATH, FileAccess.WRITE)
+	if news != null:
+		news.store_string(JSON.stringify({"version": WhatsNew.app_version()}))
+		news.close()
+	for level in Content.LEVELS: Prefs.write("friends_" + str(level), Village.FRIENDS.size())
 
 func open_app() -> void:
 	Purchases.debug_skip = true
@@ -294,7 +305,8 @@ func learn(method: String) -> void:
 
 # ---------------------------------------------------------------- scenes
 
-## Onboarding: four questions → "Building your plan…" → "Your plan is ready".
+## Onboarding: tap the mountain → how many kanji, how many a day, age and where
+## you found the app → "Making your plan" → "Your plan is ready".
 func scene_plan() -> void:
 	clear_files()
 	Purchases.debug_skip = false
@@ -302,17 +314,26 @@ func scene_plan() -> void:
 	root.add_child(main)
 	await wait(8)
 	mark("start")
+	await seconds(0.8)
+	await tap(node("Choice_山"), "mountain")
+	await seconds(1.4)
+	await tap(node("WelcomeContinue"), "continue_mountain")
 	await seconds(0.6)
-	var answers := [["age", "WelcomeOption_" + arg("age", "25_34")], ["level", "Level" + arg("level", "N5")],
-		["known", "WelcomeOption_" + arg("known", "under_100")], ["goal", "WelcomeOption_" + arg("goal", "5")]]
-	for answer in answers:
-		await tap(node(answer[1]), "answer_" + answer[0])
-		await seconds(0.45)
-		await tap(node("WelcomeContinue"), "continue_" + answer[0])
-		await seconds(0.5)
+	# The app picks the level from how many kanji the learner knows.
+	var known: String = {"N4": "100_500", "N3": "over_500"}.get(arg("level", "N5"), "under_100")
+	for answer in [["known", arg("known", known)], ["goal", arg("goal", "5")]]:
+		await tap(node("WelcomeOption_" + str(answer[1])), "answer_" + str(answer[0]))
+		await seconds(0.6)
+		await tap(node("WelcomeContinue"), "continue_" + str(answer[0]))
+		await seconds(0.6)
+	await tap(node("WelcomeOption_" + arg("age", "25_34")), "answer_age")
+	await seconds(0.4)
+	await tap(node("WelcomeOption_" + arg("source", "tiktok")), "answer_source")
+	await seconds(0.5)
+	await tap(node("WelcomeContinue"), "continue_about")
 	mark("plan_loading")
 	hide_finger()
-	await wait_for(func(): return node("WelcomePlanCard") != null, 9.0)
+	await wait_for(func(): return node("PlanGoal") != null, 9.0)
 	mark("plan_ready")
 	hide_finger()
 	await seconds(float(arg("hold", "3.0")))
@@ -349,7 +370,7 @@ func scene_study() -> void:
 	mark("start")
 	await seconds(float(arg("hold", "3.5")))
 
-## Spaced repetition: the Study page shows reviews due, a due flashcard comes
+## Spaced repetition: the Learn page shows reviews due, a due flashcard comes
 ## back, the learner flips it and still knows it.
 func scene_review() -> void:
 	make_learner(arg("level", "N5"), int(arg("goal", "5")), int(arg("days", "6")))
@@ -358,15 +379,13 @@ func scene_review() -> void:
 	await wait(6)
 	mark("start")
 	await seconds(1.6)
-	await tap(node("LearnWithFlashcards"), "open_review")
+	await tap(node("Learn_flashcard"), "open_review")
 	await wait(8)
 	mark("card")
 	await seconds(1.3)
-	await tap(node("ReviewFlashcard"), "flip")
+	await tap(node("Flashcard"), "flip")
 	await seconds(1.8)
-	var actions := node("ReviewFlashcardActions")
-	if actions != null and actions.get_child_count() >= 3:
-		await tap(actions.get_child(actions.get_child_count() - 1), "yes")
+	await tap(node("Rate_know"), "yes")
 	hide_finger()
 	await seconds(float(arg("hold", "1.5")))
 
@@ -376,11 +395,9 @@ func scene_flashcard() -> void:
 	await learn("flashcard")
 	mark("start")
 	await seconds(1.4)
-	await tap(node("LearningFlashcard"), "flip")
+	await tap(node("Flashcard"), "flip")
 	await seconds(1.8)
-	var actions := node("LearningFlashcardActions")
-	if actions != null and actions.get_child_count() >= 3:
-		await tap(actions.get_child(2), "yes")
+	await tap(node("Rate_know"), "yes")
 	hide_finger()
 	await seconds(float(arg("hold", "1.5")))
 
@@ -390,7 +407,11 @@ func scene_quiz() -> void:
 	await learn("quiz")
 	mark("start")
 	await seconds(1.6)
-	var right: Variant = main.learning_choice_buttons.get(str(main.current.get("id", "")))
+	var right: Node = null
+	var answers := node("QuizAnswers")
+	if answers != null:
+		for button in answers.get_children():
+			if bool(button.get_meta("right", false)): right = button
 	await tap(right, "answer")
 	hide_finger()
 	await seconds(float(arg("hold", "2.2")))
@@ -401,18 +422,17 @@ func scene_radicals() -> void:
 	await learn("kanji_math")
 	mark("start")
 	await seconds(1.4)
-	var ex = main.exercises
-	var used: Dictionary = {}
-	for part_index in range(ex._parts.size()):
-		var glyph := str(ex._parts[part_index].glyph)
-		for option in ex._options:
-			var button: Button = option.button
-			if used.has(button) or button.disabled: continue
-			if int(option.get("part_index", -1)) == part_index or str(option.glyph) == glyph:
-				used[button] = true
-				await tap(button, "part_%d" % (part_index + 1))
-				await seconds(0.7)
-				break
+	# Each part button carries its place in the kanji (-1 = a wrong part).
+	var by_part: Dictionary = {}
+	var grid := node("BuildParts")
+	if grid != null:
+		for button in grid.get_children():
+			var index := int(button.get_meta("choice", {}).get("index", -1))
+			if index >= 0: by_part[index] = button
+	if by_part.is_empty(): print("[rec] tap target missing: parts")
+	for index in range(by_part.size()):
+		await tap(by_part.get(index), "part_%d" % (index + 1))
+		await seconds(0.7)
 	mark("built")
 	hide_finger()
 	await seconds(float(arg("hold", "2.5")))
@@ -433,7 +453,7 @@ func scene_drawing() -> void:
 func scene_kana() -> void:
 	make_new_learner(arg("level", "N5"), int(arg("goal", "5")))
 	await open_app()
-	main.navigate("Kana")
+	main.library_view.open_kana()
 	await wait(6)
 	mark("start")
 	await seconds(1.2)
@@ -441,16 +461,17 @@ func scene_kana() -> void:
 	await wait(6)
 	await tap(node("KanaSound"), "sound")
 	await seconds(1.0)
-	var pad := node("KanaPad")
+	var pad := node("DrawingPad")
 	await wait_for(func(): return pad != null and bool(pad.active), 12.0)
 	mark("trace")
 	await trace(pad, 0.6)
 	mark("traced")
 	await seconds(1.0)
 	# then from memory: no guide, written again
-	await tap(node("KanaMode_memory"), "memory")
+	var modes := node("KanaMode")                 # [Trace, From memory]
+	await tap(modes.get_child(1) if modes != null and modes.get_child_count() > 1 else null, "memory")
 	await wait(6)
-	pad = node("KanaPad")
+	pad = node("DrawingPad")
 	await wait_for(func(): return pad != null and bool(pad.active), 8.0)
 	await trace(pad, 0.55)
 	mark("drawn")
@@ -480,7 +501,7 @@ func scene_library() -> void:
 func scene_progress() -> void:
 	make_learner(arg("level", "N5"), int(arg("goal", "5")), int(arg("days", "10")))
 	await open_app()
-	main.navigate("Progress")
+	main.navigate("Streak")                       # the old Progress page became the streak page
 	await wait(6)
 	mark("start")
 	await seconds(float(arg("hold", "4")))
