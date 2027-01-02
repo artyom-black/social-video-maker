@@ -909,7 +909,7 @@ function toon({ skin = '#f2c6a0', hair = '#2b1d16', style = 'short', shirt = '#3
     e.firstElementChild.style.transform = `scale(${flip ? -1 : 1},1) scale(${(1 + sq * .12).toFixed(3)},${(1 - sq * .12).toFixed(3)})`;
     e.firstElementChild.style.transformOrigin = '210px 640px';
     self.last = { x, y: y + bob * .2, s, r: r + lean * 3, aL, aR, flip, bob, o };
-    LOG.push([+t.toFixed(3), +x.toFixed(1), +(y + bob * .2).toFixed(1), +s.toFixed(3), +o.toFixed(2), +aL.toFixed(1), +aR.toFixed(1)]);
+    LOG.push([+(NOWT ?? t).toFixed(3), +x.toFixed(1), +(y + bob * .2).toFixed(1), +s.toFixed(3), +o.toFixed(2), +aL.toFixed(1), +aR.toFixed(1)]);
   } };
   return self;
 }
@@ -1151,7 +1151,9 @@ function accents() {      // step zooms / pans on the beat wherever nothing else
   }
   return out;
 }
+let NOWT = null;   // the video time of the frame being drawn (the rig audit logs this, not a freeze's story time)
 function seek(t) {
+  NOWT = t;
   if (!ACC) ACC = accents();
   const c = FMT.cam(t); let x = 0, y = 0, rz = (c.r || 0) * .6, s = (c.s || 1);
   // continuous slow push within each section, reset at every cut
